@@ -9,25 +9,10 @@
     <link rel="icon" href="/icons/logo.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" media="print" onload="this.media='all'" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet" />
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        brand: { 50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74', 400: '#fb923c', 500: '#f97316', 600: '#ea580c', 700: '#c2410c', 800: '#9a3412', 900: '#7c2d12' },
-                    },
-                    boxShadow: {
-                        card: '0 1px 2px rgba(28,25,23,.05), 0 8px 24px -12px rgba(28,25,23,.12)',
-                    },
-                },
-            },
-        };
-    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <style>
         html, body { margin: 0; padding: 0; overscroll-behavior-y: none; }
         body {
@@ -75,6 +60,17 @@
         </div>
     </div>
     <div id="root"></div>
+    <script>
+        // страховка: если бандл не загрузился/упал, через 8 с показываем сообщение вместо вечного сплэша
+        window.setTimeout(function () {
+            var boot = document.getElementById('boot');
+            if (!boot || boot.classList.contains('gone')) return;
+            var p = boot.querySelector('.p');
+            if (p && !window.__viazonerMounted) {
+                p.innerHTML = 'Не удалось загрузить приложение.<br><span style="font-weight:400;font-size:13px">Проверьте сеть и обновите страницу. Игра доступна отдельно: <a href="/game.html" style="color:#ea580c">/game.html</a></span>';
+            }
+        }, 8000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

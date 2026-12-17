@@ -1,8 +1,14 @@
 # VIAZoner — архитектура
 
 Игра-шутер от первого лица в духе Hexen, встроенная в существующий сайт volonter.by.
-Открывается по адресу `#/game`, сайт при этом продолжает работать как раньше: игра
-загружается отдельным lazy-чанком (React.lazy), поэтому основной бандл сайта не растёт.
+Две точки входа:
+
+- `index.html` — сайт volonter.by, игра доступна по маршруту `#/game` и грузится отдельным
+  lazy-чанком (`React.lazy`), поэтому основной бандл сайта не растёт;
+- `game.html` (`src/main-game.tsx`) — только игра, без стора и API: удобно для проверки и для Tauri.
+
+Стили собираются локально Tailwind (`src/styles.css` → `tailwind.config.cjs`), внешний CDN не нужен:
+сайт и игра открываются даже при недоступной внешней сети.
 
 ## Стек
 
@@ -11,7 +17,7 @@
 | Рендер | Three.js 0.187 (WebGL2, PBR-материалы, shadow maps, ACES tone mapping, туман) |
 | Физика | Rapier 3D (`@dimforge/rapier3d-compat`, WASM внутри зависимости) |
 | Логика/типы | TypeScript 5.8 (strict), сборка Vite 6 |
-| UI | React 19 + Tailwind (CDN-сборка уже используется сайтом) |
+| UI | React 19 + Tailwind 3 (локальная сборка через PostCSS, без CDN) |
 | Звук | Web Audio API, синтез SFX на лету (без файлов) |
 | Сохранения | `localStorage`, ключ `viazoner-save-v1` |
 | PWA | манифест и service worker сайта (`public/manifest.webmanifest`, `public/sw.js`); игровой чанк кешируется SW после первого запуска |

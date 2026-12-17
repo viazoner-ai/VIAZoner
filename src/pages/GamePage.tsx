@@ -18,6 +18,7 @@ export default function GamePage() {
   const [showEnding, setShowEnding] = useState(false);
   const [ending, setEnding] = useState<'home' | 'stay' | null>(null);
   const [loading, setLoading] = useState(false);
+  const [fatal, setFatal] = useState<string | null>(null);
 
   const startGame = useCallback(async (s: PlayerStats) => {
     setLoading(true);
@@ -32,13 +33,20 @@ export default function GamePage() {
     setTimeout(async () => {
       if (!mountRef.current) { setLoading(false); return; }
       if (gameRef.current) { gameRef.current.destroy(); gameRef.current = null; }
-      const g = new Game(mountRef.current, s, (h) => setHud({ ...h }));
-      g.onAltar = () => { setAltarOpen(true); document.exitPointerLock?.(); };
-      g.onLevelComplete = () => {};
-      gameRef.current = g;
-      await g.init();
-      setLoading(false);
-      g.input.requestLock();
+      try {
+        const g = new Game(mountRef.current, s, (h) => setHud({ ...h }));
+        g.onAltar = () => { setAltarOpen(true); document.exitPointerLock?.(); };
+        g.onLevelComplete = () => {};
+        gameRef.current = g;
+        await g.init();
+        setLoading(false);
+        g.input.requestLock();
+      } catch (err: any) {
+        // чаще всего это отсутствующий WebGL2 или заблокированный WASM
+        console.error('[VIAZoner] не удалось запустить игру', err);
+        setLoading(false);
+        setFatal(err?.message ? `Не удалось запустить игру: ${err.message}` : 'Не удалось запустить игру.');
+      }
     }, 50);
   }, []);
 
@@ -155,6 +163,17 @@ export default function GamePage() {
     <div className="fixed inset-0 bg-black overflow-hidden" onClick={onCanvasClick}>
       <div ref={mountRef} className="absolute inset-0" />
       {loading && <div className="absolute inset-0 z-40 bg-black flex items-center justify-center text-white">Загрузка…</div>}
+      {fatal && (
+        <div className="absolute inset-0 z-50 bg-black flex flex-col gap-4 items-center justify-center p-6 text-center text-white">
+          <div className="font-display text-2xl font-bold text-amber-400">VIAZoner</div>
+          <div className="max-w-md text-sm text-stone-300">{fatal}</div>
+          <div className="max-w-md text-xs text-stone-500">Нужен браузер с WebGL2 и включённым JavaScript. Попробуйте обновить страницу или открыть игру в Chrome/Firefox.</div>
+          <div className="flex gap-2">
+            <button onClick={() => { setFatal(null); onContinue(); }} className="bg-amber-500 text-black font-bold px-5 py-2.5 rounded-xl">Повторить</button>
+            <a href="/" className="bg-white/10 px-5 py-2.5 rounded-xl">На volonter.by</a>
+          </div>
+        </div>
+      )}
       {showHUD && <HUD h={hud!} />}
       {inGame && hud?.dead && <DeathUI onRespawn={onRespawn} />}
       {screen === 'menu' && <MainMenu hasSave={hasSave()} onStart={onContinue} onContinue={onContinue} onNew={onNew} />}

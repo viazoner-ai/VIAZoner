@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>VIAZoner — игра</title>
+    <meta name="description" content="VIAZoner — FPS в духе Hexen: 8 уровней-хабов, 6 боссов, головоломки, Книга Возвращения и две концовки." />
+    <meta name="theme-color" content="#0c0a09" />
+    <link rel="icon" href="/icons/logo.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; background: #0c0a09; color: #fff; overscroll-behavior-y: none; }
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+        .font-display { font-family: 'Unbounded', 'Inter', sans-serif; }
+        #root { min-height: 100%; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script>
+        window.setTimeout(function () {
+            if (!window.__viazonerMounted && !document.querySelector('#root canvas')) {
+                var r = document.getElementById('root');
+                if (r) r.innerHTML = '<div style="padding:40px;font:16px Inter,sans-serif;color:#fff">Не удалось загрузить игру. Проверьте сеть и обновите страницу.<br><br><a href="/" style="color:#f59e0b">← На volonter.by</a></div>';
+            }
+        }, 8000);
+    </script>
+    <script type="module" src="/src/main-game.tsx"></script>
+</body>
+</html>

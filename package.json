@@ -12,7 +12,8 @@
     "setup": "npm install && npm --prefix server install",
     "check": "tsc --noEmit",
     "test:levels": "esbuild scripts/validate-levels.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/validate-levels.mjs --log-level=warning && node node_modules/.cache/validate-levels.mjs",
-    "test:smoke": "esbuild scripts/smoke.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/smoke.mjs --log-level=warning && node node_modules/.cache/smoke.mjs"
+    "test:smoke": "esbuild scripts/smoke.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/smoke.mjs --log-level=warning && node node_modules/.cache/smoke.mjs",
+    "test:dom": "esbuild scripts/dom-check.tsx --bundle --platform=node --format=esm --outfile=node_modules/.cache/dom-check.mjs --log-level=warning --external:jsdom && node node_modules/.cache/dom-check.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
@@ -21,11 +22,16 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.14.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "autoprefixer": "^10.7.1",
+    "jsdom": "^31.3.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.19",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }

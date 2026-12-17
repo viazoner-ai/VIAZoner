@@ -29,6 +29,10 @@ export default defineConfig(() => ({
     },
   },
   plugins: [react()],
+  optimizeDeps: {
+    // тяжёлые зависимости игры пре-бандлим сразу, чтобы первый заход в игру не «подвисал»
+    include: ['three', '@dimforge/rapier3d-compat'],
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -36,5 +40,11 @@ export default defineConfig(() => ({
   },
   build: {
     outDir: 'dist',
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        game: path.resolve(__dirname, 'game.html'),
+      },
+    },
   },
 }));
