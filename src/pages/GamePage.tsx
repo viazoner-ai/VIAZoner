@@ -110,7 +110,17 @@ export default function GamePage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (screen !== 'game') return;
-      if (e.code === 'KeyB' && !altarOpen && !showEnding) setBookOpen((v) => !v);
+      if (e.code === 'KeyB' && !altarOpen && !showEnding) {
+        setBookOpen((open) => {
+          const next = !open;
+          // книга открывается на паузе, чтобы игрока не били во время чтения
+          gameRef.current?.setPaused(next);
+          setPaused(next);
+          if (next) document.exitPointerLock?.();
+          else gameRef.current?.input.requestLock();
+          return next;
+        });
+      }
       if (e.code === 'Enter' && hud?.dead) onRespawn();
     };
     window.addEventListener('keydown', onKey);
@@ -148,8 +158,13 @@ export default function GamePage() {
       {showHUD && <HUD h={hud!} />}
       {inGame && hud?.dead && <DeathUI onRespawn={onRespawn} />}
       {screen === 'menu' && <MainMenu hasSave={hasSave()} onStart={onContinue} onContinue={onContinue} onNew={onNew} />}
-      {inGame && paused && !altarOpen && !showEnding && <PauseMenu onResume={onResume} onRestart={onRestart} onMenu={onMenu} />}
-      {inGame && bookOpen && <BookUI pages={pages} onClose={() => setBookOpen(false)} />}
+      {inGame && paused && !bookOpen && !altarOpen && !showEnding && <PauseMenu onResume={onResume} onRestart={onRestart} onMenu={onMenu} />}
+      {inGame && bookOpen && <BookUI pages={pages} onClose={() => {
+        setBookOpen(false);
+        setPaused(false);
+        gameRef.current?.setPaused(false);
+        gameRef.current?.input.requestLock();
+      }} />}
       {inGame && altarOpen && <AltarUI pages={pages} onClose={() => setAltarOpen(false)} onComplete={onAltarComplete} />}
       {inGame && showEnding && <EndingUI ending={ending} onChoose={onChooseEnding} onAgain={onAgain} />}
     </div>

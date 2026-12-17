@@ -59,7 +59,7 @@ export class Game {
   // игрок
   pos = new THREE.Vector3(0, 1.6, 18);
   vel = new THREE.Vector3();
-  yaw = Math.PI;
+  yaw = 0;
   pitch = 0;
   onGround = true;
   hp = 100; mana = 100;
@@ -234,7 +234,7 @@ export class Game {
     this.pos.set(def.spawn[0], 1.6, def.spawn[2]);
     this.vel.set(0, 0, 0);
     this.physics.createPlayer(this.pos);
-    this.yaw = Math.PI; this.pitch = 0;
+    this.yaw = 0; this.pitch = 0; // смотрим вглубь уровня, портал в центре
     this.updateViewModel();
     this.updatePortalState();
     this.showMessage(`Уровень ${def.id}: ${def.name}. ${def.notes[0] || ''}`);
