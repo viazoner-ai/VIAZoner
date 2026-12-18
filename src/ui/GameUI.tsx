@@ -62,6 +62,11 @@ export function HUD({ h }: { h: HUDState }) {
           WASD · ЛКМ · E · Q · 1–8<br />B — книга · Esc — пауза
         </div>
       </div>
+      {!h.locked && !h.paused && !h.dead && (
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 rounded-xl bg-black/70 px-4 py-2 text-xs text-amber-200 border border-amber-500/40">
+          Клик по экрану — захватить мышку (обзор и стрельба)
+        </div>
+      )}
     </div>
   );
 }
@@ -138,9 +143,13 @@ export function MainMenu({ hasSave, onStart, onContinue, onNew }: { hasSave: boo
 
 export function PauseMenu({ onResume, onRestart, onMenu }: { onResume: () => void; onRestart: () => void; onMenu: () => void }) {
   return (
-    <div className="absolute inset-0 z-20 bg-black/70 backdrop-blur flex items-center justify-center p-4">
+    <div
+      className="absolute inset-0 z-20 bg-black/70 backdrop-blur flex items-center justify-center p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) onResume(); }}
+    >
       <div className="bg-stone-900 border border-stone-700 rounded-2xl p-6 w-full max-w-sm text-white text-center">
-        <div className="font-display text-2xl font-bold mb-4">Пауза</div>
+        <div className="font-display text-2xl font-bold mb-1">Пауза</div>
+        <div className="text-xs text-stone-400 mb-4">Клик мимо окна или кнопка — продолжить</div>
         <div className="grid gap-2">
           <button onClick={onResume} className="bg-amber-500 text-black font-bold py-3 rounded-xl">Продолжить</button>
           <button onClick={onRestart} className="bg-white/10 py-3 rounded-xl">Заново уровень</button>

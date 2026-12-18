@@ -30,6 +30,8 @@ export interface HUDState {
   kills: number;
   paused: boolean; dead: boolean; altarOpen: boolean; ending: 'home' | 'stay' | null;
   pageCount: number;
+  /** захвачена ли мышь (pointer lock) — иначе игрок не может целиться */
+  locked: boolean;
 }
 
 export class Game {
@@ -135,6 +137,9 @@ export class Game {
       });
     }
     this.scene = new THREE.Scene();
+    // камера была ребёнком ПРЕДЫДУЩЕЙ сцены: без этого её дети (оружие в руках)
+    // не попадали в рендер нового уровня — «оружия не видно»
+    this.scene.add(this.camera);
     for (const e of this.enemies) if (e.bar) { disposeHealthBar(e.bar); e.bar = undefined; }
     this.enemies = []; this.projectiles = []; this.pickups = [];
     this.levers = []; this.doors = []; this.plates = []; this.breakWalls = [];
@@ -362,7 +367,8 @@ export class Game {
     const stage = this.stats.weapons[this.stats.currentWeapon] || 1;
     this.viewModel = buildWeaponViewModel(this.stats.currentWeapon, stage);
     this.camera.add(this.viewModel);
-    if (!this.camera.parent) this.scene.add(this.camera);
+    // камера должна быть в текущей сцене, иначе оружие не отрисуется
+    if (this.camera.parent !== this.scene) this.scene.add(this.camera);
   }
 
   showMessage(m: string) { this.message = m; this.messageT = 4; }
@@ -900,6 +906,7 @@ export class Game {
         const alive = this.enemies.filter((x) => !x.isBoss && !isDead(x)).length;
         // арена ещё закрыта — босс ждёт за решёткой (ТЗ: арена открывается рычагами/дверью)
         if (this.bossLocked() && !isDead(e)) {
+          e.pos.y = this.enemyGround(e.pos.x, e.pos.z, e.pos.y);
           e.mesh.position.copy(e.pos);
           continue;
         }
@@ -938,6 +945,11 @@ export class Game {
           (en, dir, dist) => this.moveEnemySmart(en, dir, dist)
         );
         if (e.hp <= 0 && !isDead(e)) { e.state = 'dead'; this.onEnemyKilled(e, this.stats.currentWeapon); }
+      }
+      // пол под ногами: updateEnemy сбрасывает y в 0, а пол уровня — на 0.25
+      if (!e.def.flying) {
+        e.pos.y = this.enemyGround(e.pos.x, e.pos.z, e.pos.y);
+        if (!isDead(e)) e.mesh.position.copy(e.pos);
       }
       // коллизия с боксами (упрощённо: не заходить в стены)
       this.collideEnemy(e);
@@ -1038,6 +1050,17 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Высота пола под врагом: ступени до 0.6 м он «переступает», высокие боксы — нет. */
+  enemyGround(x: number, z: number, feetY: number): number {
+    let g = 0;
+    for (const b of this.levelDef.boxes) {
+      const top = b.pos[1] + b.size[1] / 2;
+      if (top > feetY + 0.6) continue;
+      if (Math.abs(x - b.pos[0]) < b.size[0] / 2 && Math.abs(z - b.pos[2]) < b.size[2] / 2) g = Math.max(g, top);
+    }
+    return g;
   }
 
   /** Точка занята стеной/закрытой дверью? Радиус врага — 0.45 м. */
@@ -1358,7 +1381,14 @@ export class Game {
     }
     // портал
     if (this.pos.distanceTo(this.portal.pos) < 3) {
-      this.interact = 'E — войти в портал';
+      const total = this.countLeversTotal();
+      const done = this.countLeversDone();
+      const hasPage = !!this.stats.pages[this.levelDef.id - 1];
+      this.interact = this.levelDef.id === 8
+        ? 'E — алтарь'
+        : done >= total && hasPage
+          ? 'E — войти в портал'
+          : `Портал спит: рычаги ${done}/${total}${hasPage ? '' : ' · нет страницы'}`;
       if (this.input.isDown('KeyE')) this.tryPortal();
       return;
     }
@@ -1497,10 +1527,11 @@ export class Game {
       altarOpen: this.altarOpened,
       ending: this.stats.ending || null,
       pageCount: this.stats.pages.filter(Boolean).length,
+      locked: this.input.locked,
     });
   }
 
-  setPaused(p: boolean) { this.paused = p; this.pushHUD(); }
+  setPaused(p: boolean) { this.paused = p; this.pushHUD(true); }
   setStats(s: PlayerStats) { this.stats = s; this.hp = s.hp; this.mana = s.mana; this.updateViewModel(); this.pushHUD(); }
   respawn() {
     this.hp = this.stats.maxHp; this.mana = this.stats.maxMana;

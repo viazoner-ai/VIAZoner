@@ -50,6 +50,12 @@ export default function GamePage() {
     }, 50);
   }, []);
 
+  const onResume = useCallback(() => {
+    setPaused(false);
+    gameRef.current?.setPaused(false);
+    gameRef.current?.input.requestLock();
+  }, []);
+
   const onContinue = useCallback(() => {
     const s = loadGame() || defaultStats();
     startGame(s);
@@ -59,12 +65,6 @@ export default function GamePage() {
     clearSave();
     startGame(defaultStats());
   }, [startGame]);
-
-  const onResume = useCallback(() => {
-    setPaused(false);
-    gameRef.current?.setPaused(false);
-    gameRef.current?.input.requestLock();
-  }, []);
 
   const onRestart = useCallback(() => {
     gameRef.current?.respawn();
@@ -135,9 +135,14 @@ export default function GamePage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [screen, hud?.dead, altarOpen, showEnding, onRespawn]);
 
+  const wasLocked = useRef(false);
+
   useEffect(() => {
     const onLock = () => {
-      if (document.pointerLockElement === null && screen === 'game' && !altarOpen && !showEnding && !bookOpen) {
+      const locked = document.pointerLockElement !== null;
+      if (locked) wasLocked.current = true;
+      // пауза только если мышь была захвачена раньше: иначе игра «замирает» с первого кадра
+      if (!locked && wasLocked.current && screen === 'game' && !altarOpen && !showEnding && !bookOpen) {
         if (gameRef.current) {
           setPaused(true);
           gameRef.current.setPaused(true);
@@ -149,10 +154,11 @@ export default function GamePage() {
   }, [screen, altarOpen, showEnding, bookOpen]);
 
   const onCanvasClick = useCallback(() => {
-    if (screen === 'game' && !paused && !bookOpen && !altarOpen && !showEnding) {
-      gameRef.current?.input.requestLock();
-    }
-  }, [screen, paused, bookOpen, altarOpen, showEnding]);
+    if (screen !== 'game' || bookOpen || altarOpen || showEnding) return;
+    // клик по экрану всегда возвращает в игру: так нельзя «застрять» в паузе
+    if (paused) { onResume(); return; }
+    gameRef.current?.input.requestLock();
+  }, [screen, paused, bookOpen, altarOpen, showEnding, onResume]);
 
   const inGame = screen === 'game';
   // страницы берём из актуального HUD: игровой цикл не обновляет React-состояние stats
