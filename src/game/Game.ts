@@ -6,13 +6,14 @@ import { GameAudio } from './Audio';
 import { saveGame } from './Save';
 import { getLevel, type LevelDef } from '../levels/levels';
 import { BESTIARY, WEAPONS, WEAPON_ORDER, type PlayerStats, type WeaponId, type MagicType, type PotionId } from './types';
-import { spawnEnemy, updateEnemy, damageEnemy, type Enemy } from '../entities/Enemy';
+import { spawnEnemy, updateEnemy, damageEnemy, animateDeath, type Enemy } from '../entities/Enemy';
 import { spawnBoss, updateBoss, type BossAction } from '../entities/bosses';
 import { spawnLever, spawnDoor, spawnPlate, spawnBreakWall, type LeverEntity, type DoorEntity, type PlateEntity, type BreakWall } from '../entities/Lever';
 import { Portal } from '../entities/Portal';
 import { spawnProjectile, type Projectile } from '../entities/Projectile';
 import { spawnPickup, type Pickup } from '../entities/Pickup';
-import { surfaceForTheme, surfaceMaterial, type SurfaceKind } from '../assets/procedural/textures';
+import { createHealthBar, setHealthBarRatio, disposeHealthBar, type HealthBar } from '../entities/HealthBar';
+import { surfaceForTheme, surfaceMaterial, waterMaterial, getEdgeAlpha, type SurfaceKind } from '../assets/procedural/textures';
 import { buildWeaponViewModel } from '../assets/procedural/models';
 import { getStageDef, checkAchievements, applyFind } from '../weapons/Weapons';
 
@@ -87,6 +88,8 @@ export class Game {
 
   private container: HTMLElement;
   private onResize = () => this.resize();
+  /** сколько секунд после появления враги не атакуют */
+  graceT = 0;
 
   constructor(container: HTMLElement, stats: PlayerStats, onHUD: (h: HUDState) => void) {
     this.container = container;
@@ -132,6 +135,7 @@ export class Game {
       });
     }
     this.scene = new THREE.Scene();
+    for (const e of this.enemies) if (e.bar) { disposeHealthBar(e.bar); e.bar = undefined; }
     this.enemies = []; this.projectiles = []; this.pickups = [];
     this.levers = []; this.doors = []; this.plates = []; this.breakWalls = [];
     this.torches = []; this.fireTrail = []; this.acidPools = [];
@@ -192,6 +196,41 @@ export class Game {
       this.scene.add(mesh);
       this.physics.addStaticBox(new THREE.Vector3(b.pos[0], b.pos[1], b.pos[2]), new THREE.Vector3(b.size[0] / 2, b.size[1] / 2, b.size[2] / 2));
     }
+
+    // покрытия земли: тропы, дороги, трава, вода, болото
+    this.waterMats = [];
+    (def.zones || []).forEach((z, i) => {
+      const [zx, zz, zw, zd] = z.rect;
+      const isWater = z.kind === 'water' || z.kind === 'swamp';
+      const repeat = Math.max(1, Math.round(Math.max(zw, zd) / (isWater ? 6 : 5)));
+      const mat = isWater
+        ? waterMaterial(z.kind as SurfaceKind, repeat)
+        : surfaceMaterial(z.kind as SurfaceKind, 0xffffff, repeat, { roughness: 1 });
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -2;
+      mat.polygonOffsetUnits = -2;
+      // мягкая кромка: покрытия не выглядят нарисованными прямоугольниками
+      mat.alphaMap = getEdgeAlpha();
+      mat.transparent = true;
+      mat.depthWrite = false;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(zw, zd), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      // чуть выше пола уровня (его верх — 0.25), чтобы покрытие было видно
+      mesh.position.set(zx, 0.27 + i * 0.0012, zz);
+      mesh.receiveShadow = !isWater;
+      this.scene.add(mesh);
+      if (isWater) {
+        // своя копия текстуры: смещение для «течения» не должно двигать другие поверхности
+        const flow = mat.map ? mat.map.clone() : null;
+        if (flow) {
+          flow.needsUpdate = true;
+          flow.wrapS = THREE.RepeatWrapping;
+          flow.wrapT = THREE.RepeatWrapping;
+          mat.map = flow;
+        }
+        this.waterMats.push(mat);
+      }
+    });
 
     // декорации по теме
     this.addDecor(def);
@@ -254,12 +293,15 @@ export class Game {
 
     // игрок
     this.pos.set(def.spawn[0], 1.6, def.spawn[2]);
+    this.pos.y = this.getGroundHeight(this.pos.x, this.pos.z) + 1.6;
+    this.unstick();
     this.vel.set(0, 0, 0);
+    this.graceT = 3;
     this.physics.createPlayer(this.pos);
     this.yaw = 0; this.pitch = 0; // смотрим вглубь уровня, портал в центре
     this.updateViewModel();
     this.updatePortalState();
-    this.showMessage(`Уровень ${def.id}: ${def.name}. ${def.notes[0] || ''}`);
+    this.showMessage(`Уровень ${def.id}: ${def.name}. ${def.notes[0] || ''} (3 с враги не атакуют)`);
     this.pushHUD();
   }
 
@@ -330,7 +372,7 @@ export class Game {
     for (const b of this.levelDef.boxes) {
       const top = b.pos[1] + b.size[1] / 2;
       if (Math.abs(x - b.pos[0]) < b.size[0] / 2 + 0.3 && Math.abs(z - b.pos[2]) < b.size[2] / 2 + 0.3) {
-        if (top <= this.pos.y + 0.5) g = Math.max(g, top);
+        if (top <= this.pos.y + 0.55) g = Math.max(g, top);
       }
     }
     // двери/стены не дают стоять (кроме открытых)
@@ -355,7 +397,7 @@ export class Game {
     for (const b of this.levelDef.boxes) {
       const top = b.pos[1] + b.size[1] / 2;
       const bottom = b.pos[1] - b.size[1] / 2;
-      if (pos.y - 1.6 > top - 0.1) continue; // стоим сверху
+      if (pos.y - 1.6 > top - 0.5) continue; // стоим сверху или это ступень (авто-шаг)
       if (pos.y < bottom) continue;
       const dx = pos.x - b.pos[0];
       const dz = pos.z - b.pos[2];
@@ -836,11 +878,20 @@ export class Game {
   }
 
   updateEnemies(dt: number) {
+    if (this.graceT > 0) {
+      // даём осмотреться после перехода/возрождения: враги не атакуют
+      this.graceT = Math.max(0, this.graceT - dt);
+      for (const e of this.enemies) if (!isDead(e)) e.mesh.position.copy(e.pos);
+      this.syncHealthBars();
+      return;
+    }
     const playerVisible = this.invisT <= 0;
+    const deadEnemies: Enemy[] = [];
     for (const e of this.enemies) {
       if (isDead(e)) {
-        // убрать через 3 сек
-        e.mesh.position.y -= dt * 0.3;
+        if (e.bar) { e.bar.group.visible = false; }
+        animateDeath(e, dt); // тело падает на бок; исчезает только после этого
+        if ((e.deadT || 0) > 3.4) deadEnemies.push(e);
         continue;
       }
       // невидимость: враги не атакуют
@@ -895,6 +946,19 @@ export class Game {
         // HUD покажет
       }
     }
+    // убираем тела, которые уже отлежались
+    if (deadEnemies.length) {
+      for (const e of deadEnemies) {
+        if (e.bar) { disposeHealthBar(e.bar); e.bar = undefined; }
+        this.scene.remove(e.mesh);
+        const i = this.enemies.indexOf(e);
+        if (i >= 0) this.enemies.splice(i, 1);
+        if (this.bossRef === e) this.bossRef = null;
+        const ti = this.triadBosses.indexOf(e);
+        if (ti >= 0) this.triadBosses.splice(ti, 1);
+      }
+    }
+    this.syncHealthBars();
     // триада щит: пока живы все трое, -50% (уже в damageEnemy)
     // обновление щита триады
     const triadAlive = this.triadBosses.filter((b) => !isDead(b)).length;
@@ -917,6 +981,63 @@ export class Game {
     if (!id) return false;
     const d = this.doors.find((x) => x.id === id);
     return !!d && !d.open;
+  }
+
+  bars: HealthBar[] = [];
+  /** материалы воды/болота — у них анимируется смещение текстуры */
+  waterMats: THREE.MeshStandardMaterial[] = [];
+
+  /** Полоски здоровья: создаём/двигаем/скрываем по состоянию врагов. */
+  syncHealthBars() {
+    for (const e of this.enemies) {
+      if (isDead(e)) continue;
+      const ratio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
+      const dist = e.pos.distanceTo(this.pos);
+      const show = dist < (e.isBoss ? 45 : 22) && (ratio < 0.999 || !!e.isBoss);
+      if (!e.bar) {
+        if (!show) continue;
+        // высота модели — чтобы полоска висела над головой, а не внутри тела
+        const box = new THREE.Box3().setFromObject(e.mesh);
+        const h = Math.max(1, Math.min(6, box.max.y - Math.min(0, box.min.y)));
+        e.bar = createHealthBar(h, !!e.isBoss);
+        this.scene.add(e.bar.group);
+      }
+      const bar = e.bar;
+      bar.group.visible = show && dist < (e.isBoss ? 60 : 34);
+      bar.group.position.set(e.mesh.position.x, e.mesh.position.y + bar.offsetY, e.mesh.position.z);
+      setHealthBarRatio(bar, ratio);
+    }
+  }
+
+  /** Стоит ли игрок в геометрии (радиус 0.45, рост 1.7). */
+  playerBlockedAt(p: THREE.Vector3): boolean {
+    const feet = p.y - 1.6;
+    for (const b of this.levelDef.boxes) {
+      const top = b.pos[1] + b.size[1] / 2;
+      const bottom = b.pos[1] - b.size[1] / 2;
+      if (feet > top - 0.15) continue;
+      if (feet + 1.7 < bottom) continue;
+      if (Math.abs(p.x - b.pos[0]) < b.size[0] / 2 + 0.45 && Math.abs(p.z - b.pos[2]) < b.size[2] / 2 + 0.45) return true;
+    }
+    return false;
+  }
+
+  /** Если точка появления внутри стены — ищем ближайшее свободное место по спирали. */
+  unstick() {
+    if (!this.playerBlockedAt(this.pos)) return;
+    const base = this.pos.clone();
+    for (let r = 0.5; r <= 9; r += 0.5) {
+      for (let a = 0; a < 24; a++) {
+        const th = (a / 24) * Math.PI * 2;
+        const p = new THREE.Vector3(base.x + Math.cos(th) * r, base.y, base.z + Math.sin(th) * r);
+        p.y = this.getGroundHeight(p.x, p.z) + 1.6;
+        if (!this.playerBlockedAt(p)) {
+          this.pos.copy(p);
+          this.showMessage('Точка появления освобождена');
+          return;
+        }
+      }
+    }
   }
 
   /** Точка занята стеной/закрытой дверью? Радиус врага — 0.45 м. */
@@ -1334,6 +1455,12 @@ export class Game {
         if (fog && 'density' in fog) fog.density = 0.05;
         if (this.sandstormT <= 0 && fog && 'density' in fog) fog.density = this.levelDef.fogDensity;
       }
+      // вода и болото «текут»
+      for (const m of this.waterMats) {
+        if (!m.map) continue;
+        m.map.offset.x = (m.map.offset.x + dt * 0.02) % 1;
+        m.map.offset.y = (m.map.offset.y + dt * 0.01) % 1;
+      }
       // факелы мерцают
       for (const t of this.torches) t.intensity = 1.3 + Math.random() * 0.4;
       this.physics.step();
@@ -1342,7 +1469,14 @@ export class Game {
     this.pushHUD();
   };
 
-  pushHUD() {
+  private lastHudPush = 0;
+
+  /** HUD обновляем не чаще 12 раз в секунду: иначе React перерисовывается в каждом кадре
+   *  и управление начинает «залипать». force — для важных событий (смерть, новый уровень). */
+  pushHUD(force = false) {
+    const now = performance.now();
+    if (!force && now - this.lastHudPush < 80) return;
+    this.lastHudPush = now;
     const stage = this.stats.weapons[this.stats.currentWeapon] || 0;
     const stageDef = getStageDef(this.stats, this.stats.currentWeapon);
     const boss = this.bossRef && !isDead(this.bossRef) ? { name: this.bossRef.def.name, hp: this.bossRef.hp, maxHp: this.bossRef.maxHp } : this.triadBosses.find((b) => !isDead(b)) ? { name: 'Триада магов', hp: this.triadBosses.reduce((s, b) => s + Math.max(0, b.hp), 0), maxHp: 600 } : null;

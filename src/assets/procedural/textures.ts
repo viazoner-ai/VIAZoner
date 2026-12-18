@@ -16,7 +16,12 @@ export type SurfaceKind =
   | 'moss'
   | 'rust'
   | 'rock'
-  | 'cloth';
+  | 'cloth'
+  | 'path'
+  | 'road'
+  | 'water'
+  | 'swamp'
+  | 'pavement';
 
 const SIZE = 128;
 
@@ -150,6 +155,43 @@ function heightMap(kind: SurfaceKind, seed: number): Float32Array {
           h = 0.4 + n * 0.4 + (speckle(u, v) - 0.5) * 0.35;
           break;
         }
+        case 'path': {
+          // утоптанная тропа: мелкая крошка и камешки
+          h = 0.45 + (fine(u, v) - 0.5) * 0.5 + (coarse(u, v) - 0.5) * 0.3;
+          if (speckle(u, v) > 0.9) h += 0.25;
+          break;
+        }
+        case 'road': {
+          // булыжная мостовая: сетка круглых камней со швами
+          const sx = (u * 7) % 1;
+          const sy = (v * 7) % 1;
+          const d1 = Math.hypot(sx - 0.5, sy - 0.5);
+          const joint = d1 > 0.42 ? -0.35 : 0;
+          h = 0.65 + (1 - Math.min(1, d1 * 2)) * 0.25 + (fine(u, v) - 0.5) * 0.2 + joint;
+          break;
+        }
+        case 'pavement': {
+          // крупные плиты
+          const gx = (u * 3) % 1;
+          const gy = (v * 3) % 1;
+          const joint = gx < 0.04 || gy < 0.04 ? -0.3 : 0;
+          h = 0.7 + (fine(u, v) - 0.5) * 0.18 + joint;
+          break;
+        }
+        case 'water': {
+          // рябь: две системы волн
+          const w1 = Math.sin((u * 6 + Math.sin(v * 4) * 0.6) * Math.PI * 2) * 0.5 + 0.5;
+          const w2 = Math.sin((v * 9 + u * 2) * Math.PI * 2) * 0.5 + 0.5;
+          h = 0.45 + w1 * 0.25 + w2 * 0.2 + (fine(u, v) - 0.5) * 0.1;
+          break;
+        }
+        case 'swamp': {
+          // болото: тёмные окна воды и пузыри
+          const bubbles = speckle(u, v);
+          const pools = coarse(u, v);
+          h = 0.35 + pools * 0.3 + (bubbles > 0.86 ? 0.25 : 0) + (fine(u, v) - 0.5) * 0.25;
+          break;
+        }
         case 'cloth': {
           const weave = (Math.sin(u * SIZE * 1.6) * Math.sin(v * SIZE * 1.6)) * 0.5 + 0.5;
           h = 0.45 + weave * 0.25 + (fine(u, v) - 0.5) * 0.2;
@@ -217,13 +259,14 @@ function albedoTexture(height: Float32Array, kind: SurfaceKind): THREE.DataTextu
   const data = new Uint8Array(SIZE * SIZE * 4);
   const warm = kind === 'wood' || kind === 'rust' || kind === 'dirt' ? 1.0 : 0;
   const cool = kind === 'ice' || kind === 'metal' || kind === 'cloth' ? 1.0 : 0;
-  const green = kind === 'grass' || kind === 'moss' ? 1.0 : 0;
+  const green = kind === 'grass' || kind === 'moss' || kind === 'swamp' ? 1.0 : 0;
+  const blue = kind === 'water' ? 1.0 : 0;
   for (let i = 0; i < height.length; i++) {
     const h = height[i];
     const shade = 0.42 + h * 0.95; // 0.42..1.37 — заметный разброс, а не «однотонная плёнка»
-    const r = Math.min(255, Math.round(shade * 255 * (1 + warm * 0.06 - green * 0.04)));
-    const g = Math.min(255, Math.round(shade * 255 * (1 + warm * 0.02 + green * 0.05)));
-    const b = Math.min(255, Math.round(shade * 255 * (1 + cool * 0.05 - warm * 0.02 - green * 0.03)));
+    const r = Math.min(255, Math.round(shade * 255 * (1 + warm * 0.06 - green * 0.04 - blue * 0.12)));
+    const g = Math.min(255, Math.round(shade * 255 * (1 + warm * 0.02 + green * 0.05 + blue * 0.02)));
+    const b = Math.min(255, Math.round(shade * 255 * (1 + cool * 0.05 - warm * 0.02 - green * 0.03 + blue * 0.18)));
     const j = i * 4;
     data[j] = r;
     data[j + 1] = g;
@@ -265,25 +308,36 @@ export function surfaceForTheme(theme: string): { floor: SurfaceKind; wall: Surf
     case 'forest':
       return { floor: 'grass', wall: 'rock' };
     case 'swamp':
-      return { floor: 'moss', wall: 'wood' };
+      return { floor: 'swamp', wall: 'wood' };
     case 'bones':
-      return { floor: 'bone', wall: 'bone' };
+      return { floor: 'bone', wall: 'stone' };
     case 'desert':
       return { floor: 'sand', wall: 'stone' };
     case 'fortress':
-      return { floor: 'stone', wall: 'brick' };
+      return { floor: 'pavement', wall: 'brick' };
     case 'dungeon':
       return { floor: 'stone', wall: 'brick' };
     case 'ice':
       return { floor: 'ice', wall: 'ice' };
     case 'final':
-      return { floor: 'rust', wall: 'stone' };
+      return { floor: 'rock', wall: 'stone' };
     default:
       return { floor: 'dirt', wall: 'stone' };
   }
 }
 
 /** Готовый материал поверхности: цвет задаётся тоном, фактуру дают процедурные карты. */
+/** Вода/болото: полупрозрачная поверхность с блеском. */
+export function waterMaterial(kind: SurfaceKind, repeat = 4): THREE.MeshStandardMaterial {
+  const m = surfaceMaterial(kind, 0xffffff, repeat, {
+    transparent: true,
+    opacity: kind === 'swamp' ? 0.9 : 0.78,
+    roughness: kind === 'swamp' ? 0.55 : 0.12,
+    metalness: 0.25,
+  });
+  return m;
+}
+
 export function surfaceMaterial(
   kind: SurfaceKind,
   color: number,
@@ -301,6 +355,36 @@ export function surfaceMaterial(
     normalScale: new THREE.Vector2(kind === 'ice' || kind === 'metal' ? 0.5 : 0.9, kind === 'ice' || kind === 'metal' ? 0.5 : 0.9),
     ...opts,
   });
+}
+
+let edgeAlpha: THREE.DataTexture | null = null;
+
+/** Мягкая кромка для покрытий (трава/дорога/вода не обрываются прямоугольником). */
+export function getEdgeAlpha(): THREE.DataTexture {
+  if (edgeAlpha) return edgeAlpha;
+  const N = 64;
+  const data = new Uint8Array(N * N * 4);
+  const fade = 0.22; // доля края, на которой альфа уходит в 0
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = x / (N - 1);
+      const v = y / (N - 1);
+      const dx = Math.min(u, 1 - u);
+      const dy = Math.min(v, 1 - v);
+      const d = Math.min(dx, dy) / fade;
+      const a = Math.max(0, Math.min(1, d));
+      const smooth = a * a * (3 - 2 * a);
+      const i = (y * N + x) * 4;
+      const c = 255;
+      data[i] = c; data[i + 1] = c; data[i + 2] = c;
+      data[i + 3] = Math.round(smooth * 255);
+    }
+  }
+  edgeAlpha = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  edgeAlpha.wrapS = THREE.ClampToEdgeWrapping;
+  edgeAlpha.wrapT = THREE.ClampToEdgeWrapping;
+  edgeAlpha.needsUpdate = true;
+  return edgeAlpha;
 }
 
 /** Мелкое зерно для моделей: убирает «пластиковую» гладкость на всех мешах. */
@@ -343,4 +427,5 @@ export function roleMaterial(role: 'skin' | 'cloth' | 'armor' | 'bone' | 'wood' 
 
 export const TEXTURE_KINDS: SurfaceKind[] = [
   'grain', 'stone', 'brick', 'wood', 'metal', 'ice', 'bone', 'sand', 'grass', 'dirt', 'moss', 'rust', 'rock', 'cloth',
+  'path', 'road', 'water', 'swamp', 'pavement',
 ];

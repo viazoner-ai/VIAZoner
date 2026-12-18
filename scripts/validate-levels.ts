@@ -59,6 +59,51 @@ for (const l of LEVELS) {
   if (inWall(l.spawn[0], l.spawn[1], l.spawn[2])) fail('точка старта внутри стены');
   if (inWall(l.portalPos[0], l.portalPos[1], l.portalPos[2])) fail('портал внутри стены');
 
+  // достижимость: от точки старта до портала, рычагов и страницы (обход по сетке 0.5 м)
+  {
+    const step = 0.5;
+    const feet = 0.25;
+    const blocked = (x: number, z: number) => {
+      if (Math.abs(x) > l.bounds - 0.6 || Math.abs(z) > l.bounds - 0.6) return true;
+      for (const b of l.boxes) {
+        const top = b.pos[1] + b.size[1] / 2;
+        const bottom = b.pos[1] - b.size[1] / 2;
+        if (feet > top - 0.15) continue;
+        if (feet + 1.7 < bottom) continue;
+        if (Math.abs(x - b.pos[0]) < b.size[0] / 2 + 0.35 && Math.abs(z - b.pos[2]) < b.size[2] / 2 + 0.35) return true;
+      }
+      return false;
+    };
+    const key = (x: number, z: number) => `${Math.round(x / step)},${Math.round(z / step)}`;
+    const seen = new Set<string>([key(l.spawn[0], l.spawn[2])]);
+    const queue: [number, number][] = [[l.spawn[0], l.spawn[2]]];
+    while (queue.length) {
+      const [x, z] = queue.pop()!;
+      for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+        const nx = x + dx;
+        const nz = z + dz;
+        const k = key(nx, nz);
+        if (seen.has(k) || blocked(nx, nz)) continue;
+        seen.add(k);
+        queue.push([nx, nz]);
+      }
+    }
+    const reachable = (px: number, pz: number, r: number) => {
+      for (let a = -r; a <= r; a += step) {
+        for (let bb = -r; bb <= r; bb += step) if (seen.has(key(px + a, pz + bb))) return true;
+      }
+      return false;
+    };
+    if (!reachable(l.portalPos[0], l.portalPos[2], 3)) fail('портал недостижим от точки старта (игрок «застрянет» на уровне)');
+    for (const lv of l.levers) if (!reachable(lv.pos[0], lv.pos[2], 1.5)) fail(`рычаг ${lv.id} недостижим`);
+    // пикапы на площадках (подъёмах) проверяем отдельно: до них доходят по лестнице
+    for (const p of l.pickups) {
+      if (p.pos[1] > 0.5) continue;
+      if (!reachable(p.pos[0], p.pos[2], 1.5)) fail(`пикап ${p.kind} недостижим (${p.pos.join(',')})`);
+    }
+    console.log(`  проходимость: клеток ${seen.size}`);
+  }
+
   const findPickups = l.pickups.filter((p) => p.kind === 'find');
   console.log(`  головоломки: ${[...puzzleTypes].sort().join(',') || '—'} | рычагов ${leverCount} | врагов ${l.enemies.length} | босс ${l.boss?.id || '—'} | находок ${findPickups.length}`);
 }
