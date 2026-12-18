@@ -23,6 +23,11 @@ export interface Enemy {
   bobT: number;
   /** сколько враг уже упирается в препятствие (для «отхода») */
   stuckT?: number;
+  /** время с момента смерти и сторона, на которую заваливается тело */
+  deadT?: number;
+  fallDir?: number;
+  /** полоска здоровья над монстром (создаётся и обновляется в Game) */
+  bar?: import('./HealthBar').HealthBar;
   isBoss?: boolean;
   bossId?: string;
   // босс-механики
@@ -84,6 +89,18 @@ export function damageEnemy(e: Enemy, dmg: number, type: MagicType, isHeadshot =
   return d;
 }
 
+/** Падение тела: заваливается на бок, а не «сползает» в землю. */
+export function animateDeath(e: Enemy, dt: number) {
+  e.deadT = (e.deadT || 0) + dt;
+  if (e.fallDir === undefined) e.fallDir = Math.random() < 0.5 ? -1 : 1;
+  const k = Math.min(1, e.deadT / 0.45);
+  const ease = 1 - Math.pow(1 - k, 3);
+  e.mesh.rotation.z = e.fallDir * (Math.PI / 2) * ease;
+  e.mesh.rotation.x *= 1 - ease;
+  // уборка начинается только после того, как тело уже упало
+  if (e.deadT > 2.4) e.mesh.position.y = Math.max(-0.9, e.mesh.position.y - dt * 0.4);
+}
+
 export function updateEnemy(
   e: Enemy,
   playerPos: THREE.Vector3,
@@ -94,8 +111,7 @@ export function updateEnemy(
   move?: (e: Enemy, dir: THREE.Vector3, dist: number) => void
 ) {
   if (e.state === 'dead') {
-    e.mesh.rotation.x += dt * 2;
-    e.mesh.position.y = Math.max(0.2, e.mesh.position.y - dt * 0.5);
+    animateDeath(e, dt);
     return;
   }
   // DOT / заморозка

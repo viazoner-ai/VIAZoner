@@ -167,6 +167,71 @@ async function setupDom() {
     assert(!inWall, `уровень ${id}: страница не в стене (${pos.x}, ${pos.z})`);
   }
 
+  // 7c. после перехода на следующий уровень игрок может идти во все стороны
+  for (let id = 1; id <= 7; id++) {
+    game.loadLevel(id);
+    for (const l of game.levers) l.activated = true;
+    game.stats.pages[id - 1] = true;
+    // на 7-м уровне третий «рычаг» — победа над триадой
+    for (const b of game.triadBosses) b.state = 'dead';
+    game.pos.set(game.levelDef.portalPos[0], 1.85, game.levelDef.portalPos[2]);
+    game.tryPortal();
+    const nextId = id + 1;
+    let movedAllDirs = 0;
+    for (const key of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) {
+      const start = game.pos.clone();
+      game.input.keys.add(key);
+      for (let i = 0; i < 45; i++) game.updatePlayer(0.016);
+      game.input.keys.delete(key);
+      if (game.pos.distanceTo(start) > 0.6) movedAllDirs++;
+      game.pos.copy(start);
+    }
+    assert(movedAllDirs >= 3, `переход на уровень ${nextId}: движения ${movedAllDirs}/4`);
+    assert(game.stats.level === nextId && game.levelDef.id === nextId, `переход на уровень ${nextId} состоялся`);
+  }
+
+  // 7d. подъём: лестница на площадку проходится пешком (авто-шаг)
+  game.loadLevel(3);
+  const rise = game.levelDef.boxes
+    .filter((b: any) => b.size[1] > 2.5 && b.size[0] > 6 && b.size[2] > 6)
+    .sort((a: any, b: any) => b.size[1] - a.size[1])[0];
+  if (rise) {
+    const startY = game.pos.y;
+    game.pos.set(rise.pos[0], 1.85, rise.pos[2] + rise.size[2] / 2 + 10);
+    game.yaw = 0; // смотрим в -Z, то есть в сторону площадки
+    game.input.keys.add('KeyW');
+    for (let i = 0; i < 300; i++) game.updatePlayer(0.016);
+    game.input.keys.delete('KeyW');
+    assert(game.pos.y > startY + 1.5, `подъём на площадку: высота ${game.pos.y.toFixed(2)} (было ${startY.toFixed(2)})`);
+  }
+
+  // 7e. полоска здоровья над монстром
+  game.loadLevel(1);
+  game.graceT = 0;
+  const victim: any = game.enemies.find((e: any) => !e.isBoss);
+  if (victim) {
+    game.pos.copy(victim.pos).add(new THREE.Vector3(0, 0, 5));
+    victim.hp = victim.maxHp * 0.5;
+    game.syncHealthBars();
+    assert(!!victim.bar, 'полоска здоровья создана');
+    const ratio = victim.bar ? victim.bar.fill.scale.x / (victim.bar.group.userData.width as number) : 0;
+    assert(Math.abs(ratio - 0.5) < 0.02, `полоска показывает 50% (${(ratio * 100).toFixed(0)}%)`);
+    victim.hp = victim.maxHp * 0.15;
+    game.syncHealthBars();
+    const low = victim.bar ? victim.bar.fill.scale.x / (victim.bar.group.userData.width as number) : 0;
+    assert(low < 0.2, `при низком HP полоска короче (${(low * 100).toFixed(0)}%)`);
+
+    // урон → смерть: тело падает на бок, а не проваливается сразу
+    victim.hp = 0;
+    victim.state = 'dead';
+    const yBefore = victim.mesh.position.y;
+    for (let i = 0; i < 25; i++) game.updateEnemies(0.016);
+    const tilt = Math.abs(victim.mesh.rotation.z);
+    assert(tilt > 1.2 && victim.mesh.position.y > yBefore - 0.15,
+      `смерть: наклон ${tilt.toFixed(2)} рад, смещение по Y ${(victim.mesh.position.y - yBefore).toFixed(2)} м`);
+    assert(!victim.bar || victim.bar.group.visible === false, 'полоска гаснет после смерти');
+  }
+
   // 8. процедурные текстуры действительно есть
   const { getSurface, surfaceForTheme } = await import('../src/assets/procedural/textures');
   const stone = getSurface('stone', 2);

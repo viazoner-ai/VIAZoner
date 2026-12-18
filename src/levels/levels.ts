@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import type { PuzzleType, MagicType } from '../game/types';
 
 export interface BoxDef { pos: [number, number, number]; size: [number, number, number]; color: number; }
+export type ZoneKind = 'path' | 'road' | 'water' | 'swamp' | 'grass' | 'sand' | 'pavement' | 'ice' | 'dirt' | 'stone' | 'moss' | 'bone' | 'rust' | 'rock';
+/** Покрытие участка земли: тропа, дорога, вода, болото, трава… */
+export interface ZoneDef { kind: ZoneKind; rect: [number, number, number, number]; y?: number; hazard?: boolean }
 export interface LeverDef { id: string; type: PuzzleType; pos: [number, number, number]; order?: number; magic?: MagicType; doorId?: string; }
 export interface EnemySpawn { id: string; pos: [number, number, number]; }
 export interface PickupDef { kind: 'page' | 'potion' | 'health' | 'mana' | 'find'; pos: [number, number, number]; data?: any; }
@@ -30,6 +33,8 @@ export interface LevelDef {
   pagePos: [number, number, number];
   pageFromBoss?: boolean;
   hazards?: { pos: [number, number, number]; size: [number, number, number]; kind: 'poison' | 'lava' | 'ice' | 'heal' }[];
+  /** покрытия земли: где трава, где дорога, где вода, где болото */
+  zones?: ZoneDef[];
   notes: string[];
 }
 
@@ -47,6 +52,83 @@ function stairs(x: number, z: number, steps: number, dir: 'x' | 'z', color: numb
     const pz = dir === 'z' ? z + i * 1.2 : z;
     out.push({ pos: [px, y0 + h / 2, pz], size: dir === 'x' ? [1.2, h, 2.4] : [2.4, h, 1.2], color });
   }
+  return out;
+}
+
+// ============ Генераторы построек: пещеры, замки, мосты, подъёмы ============
+
+/** Пещера: три стены, потолок и вход с юга (+z). */
+function cave(cx: number, cz: number, w: number, d: number, h: number, color: number, accent = color): BoxDef[] {
+  const t = 0.8;
+  const gap = 7;
+  const side = Math.max(1.5, (w - gap) / 2);
+  return [
+    wall(cx, cz - d / 2, w, h, t, color),
+    wall(cx - w / 2, cz, t, h, d, color),
+    wall(cx + w / 2, cz, t, h, d, color),
+    wall(cx - (gap / 2 + side / 2), cz + d / 2, side, h, t, color),
+    wall(cx + (gap / 2 + side / 2), cz + d / 2, side, h, t, color),
+    { pos: [cx, h + 0.25, cz], size: [w + 1.2, 0.5, d + 1.2], color: accent },
+    wall(cx - w / 4, cz - d / 4, 0.9, h, 0.9, accent),
+    wall(cx + w / 4, cz + d / 4, 0.9, h, 0.9, accent),
+  ];
+}
+
+/** Замок: стены с воротами на юге, угловые башни и зубцы. */
+function castle(cx: number, cz: number, w: number, d: number, h: number, color: number, accent: number): BoxDef[] {
+  const t = 1;
+  const gate = 6;
+  const seg = Math.max(2, (w - gate) / 2);
+  const out: BoxDef[] = [
+    wall(cx, cz - d / 2, w, h, t, color),
+    wall(cx - w / 2, cz, t, h, d, color),
+    wall(cx + w / 2, cz, t, h, d, color),
+    wall(cx - (gate / 2 + seg / 2), cz + d / 2, seg, h, t, color),
+    wall(cx + (gate / 2 + seg / 2), cz + d / 2, seg, h, t, color),
+  ];
+  // угловые башни
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    out.push(wall(cx + (sx * w) / 2, cz + (sz * d) / 2, 2.4, h + 3, 2.4, accent));
+  }
+  // зубцы по верху стен
+  for (let i = -w / 2 + 2; i <= w / 2 - 2; i += 3) {
+    out.push(wall(cx + i, cz - d / 2, 1.2, 1.2, 1.2, accent, h));
+    out.push(wall(cx + i, cz + d / 2, 1.2, 1.2, 1.2, accent, h));
+  }
+  for (let i = -d / 2 + 2; i <= d / 2 - 2; i += 3) {
+    out.push(wall(cx - w / 2, cz + i, 1.2, 1.2, 1.2, accent, h));
+    out.push(wall(cx + w / 2, cz + i, 1.2, 1.2, 1.2, accent, h));
+  }
+  return out;
+}
+
+/** Мост: настил и низкие перила (проходимый). */
+function bridge(cx: number, cz: number, len: number, width: number, color: number, axis: 'x' | 'z' = 'z'): BoxDef[] {
+  const deck: BoxDef = axis === 'z'
+    ? { pos: [cx, 0.2, cz], size: [width, 0.4, len], color }
+    : { pos: [cx, 0.2, cz], size: [len, 0.4, width], color };
+  const rail = 0.25;
+  const rails: BoxDef[] = axis === 'z'
+    ? [
+        { pos: [cx - width / 2 + rail, 0.7, cz], size: [rail, 0.6, len], color },
+        { pos: [cx + width / 2 - rail, 0.7, cz], size: [rail, 0.6, len], color },
+      ]
+    : [
+        { pos: [cx, 0.7, cz - width / 2 + rail], size: [len, 0.6, rail], color },
+        { pos: [cx, 0.7, cz + width / 2 - rail], size: [len, 0.6, rail], color },
+      ];
+  return [deck, ...rails];
+}
+
+/** Подъём: лестница вверх на площадку с бортиком (для «верхних» карманов). */
+function rise(cx: number, cz: number, platformW: number, platformD: number, h: number, color: number, accent = color) {
+  const steps = Math.max(2, Math.round(h / 0.4));
+  const out: BoxDef[] = [];
+  for (let i = 0; i < steps; i++) {
+    const sh = (h / steps) * (i + 1);
+    out.push({ pos: [cx, sh / 2, cz + platformD / 2 + (steps - i) * 1.1], size: [platformW * 0.6, sh, 1.1], color });
+  }
+  out.push({ pos: [cx, h / 2, cz], size: [platformW, h, platformD], color: accent });
   return out;
 }
 
@@ -352,7 +434,8 @@ export const LEVELS: LevelDef[] = [
       wall(-2, 8, 0.6, 4, 8, 0x444444),
       // алтарь
       wall(8, 8, 0.6, 4, 8, 0x555555), wall(16, 8, 0.6, 4, 8, 0x555555),
-      wall(12, 12, 8, 4, 0.6, 0x555555), wall(12, 4, 8, 4, 0.6, 0x555555),
+      wall(9, 12, 2, 4, 0.6, 0x555555), wall(15, 12, 2, 4, 0.6, 0x555555), // проём в алтарь
+      wall(12, 4, 8, 4, 0.6, 0x555555),
       floor(12, 8, 8, 8, 0x3a3a3a),
       // склад
       wall(-12, -12, 0.6, 4, 10, 0x4a4a4a), wall(-12, -22, 0.6, 4, 10, 0x4a4a4a),
@@ -515,6 +598,174 @@ export const LEVELS: LevelDef[] = [
     notes: ['Финал: Коракс (3 фазы). Страница 8 уже в алтаре. 7 слотов-рун, drag-n-drop, выбор концовки.'],
   },
 ];
+
+
+// ============ Обогащение уровней: пещеры, замки, мосты, подъёмы, покрытия ============
+
+/** Пересекается ли прямоугольник с важными объектами и высокими боксами. */
+function overlapsAny(def: LevelDef, x: number, z: number, w: number, d: number, pad = 1.5): boolean {
+  for (const b of def.boxes) {
+    if (b.size[1] < 0.7) continue; // полы и мостки не мешают
+    if (Math.abs(x - b.pos[0]) < (w + b.size[0]) / 2 + pad && Math.abs(z - b.pos[2]) < (d + b.size[2]) / 2 + pad) return true;
+  }
+  const pts: [number, number, number][] = [
+    def.spawn, def.portalPos, def.pagePos,
+    ...def.levers.map((l) => l.pos),
+    ...def.doors.map((dd) => dd.pos),
+    ...def.pickups.map((p) => p.pos),
+    ...def.enemies.map((e) => e.pos),
+    ...(def.boss ? [def.boss.pos] : []),
+  ];
+  for (const p of pts) {
+    if (Math.abs(x - p[0]) < w / 2 + 6 && Math.abs(z - p[2]) < d / 2 + 6) return true;
+  }
+  return false;
+}
+
+/** Ищем свободное место под постройку: сначала предпочтительные углы, потом по краям карты. */
+function findSpot(def: LevelDef, w: number, d: number, preferred: [number, number][] = []): [number, number] | null {
+  for (const [x, z] of preferred) if (!overlapsAny(def, x, z, w, d)) return [x, z];
+  const r = def.bounds - Math.max(w, d) / 2 - 4;
+  for (const x of [-r, r, 0, -r * 0.6, r * 0.6]) {
+    for (const z of [-r, r, 0, -r * 0.6, r * 0.6]) {
+      if (!overlapsAny(def, x, z, w, d)) return [x, z];
+    }
+  }
+  return null;
+}
+
+interface Decoration {
+  caves?: number;
+  castles?: number;
+  bridges?: number;
+  rises?: number;
+  wallColor: number;
+  accent: number;
+  bridgeColor: number;
+}
+
+const DECOR: Record<number, Decoration> = {
+  1: { caves: 1, bridges: 1, wallColor: 0x6b6b5a, accent: 0x4a4a3a, bridgeColor: 0x6b4b2f },
+  2: { caves: 1, bridges: 2, wallColor: 0x555a4a, accent: 0x3d4235, bridgeColor: 0x5c4033 },
+  3: { caves: 2, rises: 1, wallColor: 0x6a6a6a, accent: 0x3a3a3a, bridgeColor: 0x4a4a4a },
+  4: { castles: 1, rises: 1, wallColor: 0xb99a6a, accent: 0x8a7048, bridgeColor: 0x9a7a4a },
+  5: { castles: 1, bridges: 1, wallColor: 0x6a6a72, accent: 0x4a4a52, bridgeColor: 0x55555c },
+  6: { caves: 2, bridges: 1, wallColor: 0x4a4a4a, accent: 0x333333, bridgeColor: 0x4a3a2a },
+  7: { caves: 1, bridges: 2, rises: 1, wallColor: 0xa8c8e0, accent: 0x7aa8c8, bridgeColor: 0x8ab0c8 },
+  8: { caves: 2, bridges: 2, wallColor: 0x4a3a5a, accent: 0x2a1a3a, bridgeColor: 0x5a3a4a },
+};
+
+/** Покрытия земли по теме уровня. */
+const THEME_ZONES: Record<string, ZoneKind[]> = {
+  forest: ['grass', 'path', 'water'],
+  swamp: ['swamp', 'path', 'moss'],
+  bones: ['stone', 'path', 'bone'],
+  desert: ['sand', 'road', 'pavement'],
+  fortress: ['pavement', 'road', 'water'],
+  dungeon: ['stone', 'pavement', 'water'],
+  ice: ['ice', 'water', 'path'],
+  final: ['rock', 'rust', 'road'],
+};
+
+function enrichLevels() {
+  for (const def of LEVELS) {
+    const deco = DECOR[def.id] || { wallColor: 0x666666, accent: 0x444444, bridgeColor: 0x5a4a3a } as Decoration;
+    const b = def.bounds;
+    const inner = b - 10;
+    const extra: BoxDef[] = [];
+    def.zones = def.zones || [];
+
+    // 1. тропа/дорога от точки старта к порталу
+    const [sx, , sz] = def.spawn;
+    const midZ = sz / 2;
+    const kind: ZoneKind = def.theme === 'desert' || def.theme === 'fortress' ? 'road' : 'path';
+    if (Math.abs(sz) > 4) def.zones.push({ kind, rect: [(sx + def.portalPos[0]) / 2, midZ, 5, Math.abs(sz)] });
+
+    // 2. большие пятна покрытия по теме уровня (под водой, травой, болотом)
+    const themeZones = THEME_ZONES[def.theme] || ['dirt'];
+    const patch = themeZones[0];
+    def.zones.push({ kind: patch, rect: [-inner * 0.6, -inner * 0.6, 18, 14], y: 0.01 });
+    def.zones.push({ kind: patch, rect: [inner * 0.6, inner * 0.6, 16, 16], y: 0.01 });
+    if (themeZones[2]) def.zones.push({ kind: themeZones[2], rect: [inner * 0.55, -inner * 0.6, 16, 20], y: 0.01 });
+
+    // 3. пещеры
+    for (let i = 0; i < (deco.caves || 0); i++) {
+      const w = 16;
+      const d = 16;
+      const spot = findSpot(def, w, d, [
+        [-(b - 14), -(b - 16)], [b - 14, b - 16], [-(b - 14), b - 18], [b - 14, -(b - 16)],
+      ]);
+      if (!spot) break;
+      extra.push(...cave(spot[0], spot[1], w, d, 6, deco.wallColor, deco.accent));
+      // внутри пещеры — тёмный пол и что-то полезное
+      def.zones.push({ kind: 'stone', rect: [spot[0], spot[1], w - 2, d - 2], y: 0.02 });
+    }
+
+    // 4. замок
+    for (let i = 0; i < (deco.castles || 0); i++) {
+      const w = 26;
+      const d = 22;
+      const spot = findSpot(def, w, d, [[b - 18, b - 16], [-(b - 18), -(b - 18)], [b - 18, -(b - 18)]]);
+      if (!spot) break;
+      extra.push(...castle(spot[0], spot[1], w, d, 7, deco.wallColor, deco.accent));
+      def.zones.push({ kind: 'pavement', rect: [spot[0], spot[1], w - 4, d - 4], y: 0.02 });
+    }
+
+    // 5. мосты через воду
+    for (let i = 0; i < (deco.bridges || 0); i++) {
+      const axis: 'x' | 'z' = i % 2 === 0 ? 'z' : 'x';
+      const len = 22;
+      const width = 5;
+      const spot = findSpot(def, axis === 'z' ? width + 4 : len, axis === 'z' ? len : width + 4, [
+        [0, -(b - 12)], [0, b - 12], [-(b - 12), 0], [b - 12, 0],
+      ]);
+      if (!spot) break;
+      extra.push(...bridge(spot[0], spot[1], len, width, deco.bridgeColor, axis));
+      // вода под мостом
+      def.zones.push({
+        kind: def.theme === 'swamp' ? 'swamp' : 'water',
+        rect: axis === 'z' ? [spot[0], spot[1], 12, len + 6] : [spot[0], spot[1], len + 6, 12],
+        y: 0.015,
+        hazard: def.theme === 'swamp', // болото под мостом травит
+      });
+    }
+
+    // 6. подъёмы на площадку (верхний «карман» уровня)
+    for (let i = 0; i < (deco.rises || 0); i++) {
+      const spot = findSpot(def, 12, 14, [[-(b - 16), 0], [b - 16, 0]]);
+      if (!spot) break;
+      extra.push(...rise(spot[0], spot[1], 9, 9, 3.2, deco.wallColor, deco.accent));
+      // наверху — аптечка, чтобы подъём был осмысленным
+      def.pickups.push({ kind: 'health', pos: [spot[0], 3.2 + 0.3, spot[1]] });
+    }
+
+    def.boxes = [...def.boxes, ...extra];
+
+    // 7. опасности на воде: болото травит, вода замедляет
+    for (const z of def.zones) {
+      if (z.hazard) {
+        def.hazards = [...(def.hazards || []), {
+          pos: [z.rect[0], 0, z.rect[1]] as [number, number, number],
+          size: [z.rect[2], 0.5, z.rect[3]] as [number, number, number],
+          kind: 'poison' as const,
+        }];
+      }
+    }
+
+    // 8. сложность: по паре дополнительных врагов на уровень
+    const extraTypes = [...new Set(def.enemies.map((e) => e.id))];
+    if (extraTypes.length) {
+      for (let i = 0; i < 2; i++) {
+        const spot = findSpot(def, 6, 6, [[-(b - 12), -6], [b - 12, 6], [-6, -(b - 14)], [6, b - 14]]);
+        if (!spot) break;
+        const type = extraTypes[(i + def.id) % extraTypes.length];
+        def.enemies.push({ id: type, pos: [spot[0], 0, spot[1]] });
+      }
+    }
+  }
+}
+
+enrichLevels();
 
 export function getLevel(id: number): LevelDef {
   return LEVELS.find((l) => l.id === id) || LEVELS[0];
