@@ -136,6 +136,32 @@ node server/seed.js --force  # пересоздать с нуля
 | `#/cabinet` | Кабинет: отклики/заявки в зависимости от роли |
 | `#/profile` | Редактирование профиля |
 | `#/login`, `#/register` | Вход и регистрация с выбором роли |
+| `#/game` | **VIAZoner** — FPS-игра (Three.js + Rapier): 8 уровней-хабов, 6 боссов, головоломки A–G, книга из 8 страниц, алтарь и две концовки |
+
+### Деплой на GitHub Pages
+
+Pages должен собирать проект, а не отдавать исходники: в репозитории `index.html` ссылается на
+`/src/main.tsx` (TSX), и при прямой раздаче браузер ничего не запускает — видна только заставка.
+Поэтому добавлен workflow `.github/workflows/deploy-pages.yml` (сборка Vite + публикация `dist`).
+
+**Один раз включите:** GitHub → Settings → Pages → Build and deployment → Source: **GitHub Actions**
+(после этого каждый push в `main`/`arena/**` пересобирает сайт автоматически).
+
+Адрес сайта: `https://viazoner-ai.github.io/VIAZoner/`, игра: `.../VIAZoner/#/game`
+и `.../VIAZoner/game.html`. Сборка в CI идёт с `base: '/VIAZoner/'` (см. `vite.config.ts`).
+
+### VIAZoner (игра)
+
+Игра живёт в этом же репозитории и грузится отдельным lazy-чанком, поэтому сайт остаётся быстрым.
+Открыть: `#/game` на сайте или отдельная страница **`/game.html`** (только игра, без сайта и API).
+Стили Tailwind собираются локально — внешняя CDN для запуска не нужна.
+Управление: WASD + мышь, ЛКМ — атака, E — взаимодействие, Q — зелье, 1–8 — оружие, B — книга, Esc — пауза.
+Документация: [ARCHITECTURE.md](./ARCHITECTURE.md), статус и отчёты по уровням — [PROGRESS.md](./PROGRESS.md).
+
+```bash
+npm run test:levels   # проверка данных уровней
+npm run test:smoke    # headless: модели, FSM врагов, механики боссов, Rapier
+```
 
 ---
 

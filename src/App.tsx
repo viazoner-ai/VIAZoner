@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { StoreProvider, useStore } from './lib/store';
 import { RouterProvider, useRoute } from './lib/router';
 import { Avatar, Chip } from './components/ui';
@@ -14,6 +14,7 @@ import ChatPage from './pages/ChatPage';
 import CabinetPage from './pages/CabinetPage';
 import ProfilePage from './pages/ProfilePage';
 import LoginPage from './pages/LoginPage';
+const GamePage = React.lazy(() => import('./pages/GamePage'));
 
 function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -64,6 +65,7 @@ function TopBar() {
             ['#/help', 'fa-hands-holding-circle', 'Найти помощь'],
             ['#/volunteers', 'fa-people-group', 'Волонтёры'],
             ['#/messages', 'fa-comment-dots', 'Сообщения'],
+            ['#/game', 'fa-gamepad', 'VIAZoner'],
             user && ['#/cabinet', 'fa-table-cells-large', 'Кабинет'],
           ].filter(Boolean).map(([href, icon, label]: any) => (
             <a key={href} href={href}
@@ -141,6 +143,11 @@ function MainContent() {
   if (top === 'cabinet') return <CabinetPage />;
   if (top === 'profile') return <ProfilePage />;
   if (top === 'register' || top === 'login') return <LoginPage mode={top === 'register' ? 'register' : 'login'} />;
+  if (top === 'game') return (
+    <Suspense fallback={<div className="fixed inset-0 bg-black text-white flex items-center justify-center">Загрузка VIAZoner…</div>}>
+      <GamePage />
+    </Suspense>
+  );
   return <HomePage />;
 }
 
@@ -157,7 +164,17 @@ export default function App() {
 
 function AppInner() {
   const { booting } = useStore();
+  const { route } = useRoute();
   if (booting) return null;
+  const isGame = route.path === '/game' || route.path.startsWith('/game/');
+  if (isGame) {
+    return (
+      <div className="min-h-dvh bg-black">
+        <MainContent />
+        <Toasts />
+      </div>
+    );
+  }
   return (
     <div className="min-h-dvh bg-brand-50 md:bg-gradient-to-b md:from-brand-50 md:to-white flex flex-col">
       <TopBar />

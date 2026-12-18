@@ -32,11 +32,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       const token = getToken();
       if (!token) { setBooting(false); return; }
+      // страховка: если API не отвечает, интерфейс всё равно должен открыться
+      const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500));
       try {
-        const { user } = await api.me();
+        const { user } = await Promise.race([api.me(), timeout]);
         setUser(user);
       } catch {
-        setToken(null);
+        // не блокируем загрузку сайта из-за зависшего запроса
       } finally {
         setBooting(false);
       }
