@@ -1206,7 +1206,7 @@ export class Game {
   loop = () => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const dt = Math.min(Math.max(this.clock.getDelta(), 1e-4), 0.05);
     if (!this.paused && !this.dead) {
       this.updatePlayer(dt);
       if (this.input.mouseDown) this.tryAttack();
