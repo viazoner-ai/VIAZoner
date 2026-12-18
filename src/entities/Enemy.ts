@@ -28,6 +28,9 @@ export interface Enemy {
   fallDir?: number;
   /** фаза шага для анимации ног */
   walkPhase?: number;
+  /** остаток анимации атаки (сек) и её длительность */
+  attackT?: number;
+  attackDur?: number;
   /** враг «взведён»: заметил героя и гонится, пока тот не убежит далеко */
   alerted?: boolean;
   /** полоска здоровья над монстром (создаётся и обновляется в Game) */
@@ -117,6 +120,15 @@ export function animateEnemy(e: Enemy, dt: number) {
     if (rig.kneeL) rig.kneeL.rotation.x = Math.max(0, -s) * 0.75 * (walking ? 1 : 0.25);
     if (rig.kneeR) rig.kneeR.rotation.x = Math.max(0, s) * 0.75 * (walking ? 1 : 0.25);
   }
+  // ---- атака: у каждого своя манера (замах / прыжок-укус / колдовство / удар)
+  const atk = e.attackT ?? 0;
+  if (atk > 0) {
+    const dur = e.attackDur || 0.5;
+    e.attackT = Math.max(0, atk - dt);
+    const p = 1 - atk / dur; // 0 → 1
+    applyAttackPose(e, rig, p, dt);
+    return;
+  }
   if (rig.hipBL && rig.hipBR) {
     rig.hipBL.rotation.x = -s * amp;
     rig.hipBR.rotation.x = s * amp;
@@ -141,6 +153,71 @@ export function animateEnemy(e: Enemy, dt: number) {
   rig.body.position.y = Math.abs(s) * (walking ? 0.05 : 0.02);
   rig.body.rotation.z = s * (walking ? 0.035 : 0.01);
   if (rig.head) rig.head.rotation.y = Math.sin(phase * 0.35) * 0.09;
+}
+
+/**
+ * Поза атаки. p — прогресс удара 0..1.
+ * swing — замах рукой и удар, bite — прыжок с укусом, cast — руки вверх и колдовство,
+ * slam — замах обеими руками и удар всем корпусом.
+ */
+function applyAttackPose(e: Enemy, rig: Rig, p: number, dt: number) {
+  const kind = e.def.attack ?? (e.def.ranged ? 'cast' : 'swing');
+  const up = Math.min(1, p / 0.4);                 // замах
+  const strike = p < 0.4 ? 0 : Math.min(1, (p - 0.4) / 0.25); // удар
+  const back = p > 0.75 ? (p - 0.75) / 0.25 : 0;   // возврат
+
+  if (kind === 'cast') {
+    // руки вверх, корпус откинут — «колдует»
+    const w = Math.sin(Math.min(1, p / 0.85) * Math.PI);
+    if (rig.armL) { rig.armL.rotation.x = -1.9 * w; rig.armL.rotation.z = 0.45 * w; }
+    if (rig.armR) { rig.armR.rotation.x = -2.0 * w; rig.armR.rotation.z = -0.45 * w; }
+    if (rig.elbowL) rig.elbowL.rotation.x = -0.5 * w;
+    if (rig.elbowR) rig.elbowR.rotation.x = -0.5 * w;
+    rig.body.rotation.x = -0.16 * w;
+    if (rig.head) rig.head.rotation.x = -0.3 * w;
+    rig.body.position.y = Math.abs(Math.sin((e.walkPhase ?? 0))) * 0.02 + 0.06 * w;
+    return;
+  }
+
+  if (kind === 'bite') {
+    // присел, прыгнул и кусает: корпус вперёд, пасть вниз, лапы поджаты
+    const crouch = Math.sin(Math.min(1, p / 0.35) * Math.PI * 0.5);
+    const leap = p > 0.25 && p < 0.8 ? Math.sin(((p - 0.25) / 0.55) * Math.PI) : 0;
+    if (rig.hipL) rig.hipL.rotation.x = -0.5 * crouch + 0.9 * leap;
+    if (rig.hipR) rig.hipR.rotation.x = -0.5 * crouch + 0.9 * leap;
+    if (rig.kneeL) rig.kneeL.rotation.x = 0.7 * crouch + 0.5 * leap;
+    if (rig.kneeR) rig.kneeR.rotation.x = 0.7 * crouch + 0.5 * leap;
+    rig.body.rotation.x = 0.5 * leap;
+    rig.body.position.y = 0.55 * leap;
+    if (rig.head) { rig.head.rotation.x = 0.55 * leap; rig.head.rotation.y = 0; }
+    if (rig.armL) rig.armL.rotation.x = -0.7 * leap;
+    if (rig.armR) rig.armR.rotation.x = -0.7 * leap;
+    return;
+  }
+
+  if (kind === 'slam') {
+    // обе руки вверх, потом удар кулаками в землю + приседание
+    if (rig.armL) rig.armL.rotation.x = -2.3 * up + 2.6 * strike;
+    if (rig.armR) rig.armR.rotation.x = -2.3 * up + 2.6 * strike;
+    rig.body.rotation.x = 0.3 * strike - 0.1 * up;
+    rig.body.position.y = -0.12 * strike + 0.04 * up;
+    if (rig.head) rig.head.rotation.x = 0.25 * strike;
+    if (rig.hipL) rig.hipL.rotation.x = -0.35 * strike;
+    if (rig.hipR) rig.hipR.rotation.x = -0.35 * strike;
+    if (rig.kneeL) rig.kneeL.rotation.x = 0.6 * strike;
+    if (rig.kneeR) rig.kneeR.rotation.x = 0.6 * strike;
+    return;
+  }
+
+  // swing: замах правой рукой назад-вверх и хлёсткий удар вперёд
+  const arm = -2.0 * up + 2.7 * strike - 0.4 * back;
+  if (rig.armR) { rig.armR.rotation.x = arm; rig.armR.rotation.z = -0.5 * up; }
+  if (rig.elbowR) rig.elbowR.rotation.x = 0.5 * up - 0.7 * strike;
+  if (rig.armL) { rig.armL.rotation.x = 0.6 * strike; rig.armL.rotation.z = 0.25 * up; }
+  rig.body.rotation.y = 0.35 * up - 0.5 * strike;
+  rig.body.rotation.x = 0.12 * strike;
+  if (rig.head) rig.head.rotation.y = -0.15 * up + 0.2 * strike;
+  rig.body.position.y = Math.abs(Math.sin((e.walkPhase ?? 0))) * 0.02;
 }
 
 /** Падение тела: заваливается на бок, а не «сползает» в землю. */
@@ -220,6 +297,9 @@ export function updateEnemy(
     const dir = playerPos.clone().sub(e.pos); dir.y = 0;
     if (dir.lengthSq() > 0.01) e.mesh.rotation.y = Math.atan2(dir.x, dir.z);
     if (e.attackCd <= 0) {
+      // анимация удара: замах/прыжок/колдовство начинается за мгновение до урона
+      e.attackDur = e.def.attack === 'cast' ? 0.75 : e.def.attack === 'bite' ? 0.55 : 0.5;
+      e.attackT = e.attackDur;
       if (e.def.ranged) onShoot(e);
       else onAttack(e, e.def.damage, 'physical');
       e.attackCd = e.def.ranged ? 1.6 : 1.0;

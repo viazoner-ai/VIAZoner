@@ -23,9 +23,14 @@ export class Physics {
     this.ready = true;
   }
 
-  addStaticBox(center: THREE.Vector3, half: THREE.Vector3) {
+  addStaticBox(center: THREE.Vector3, half: THREE.Vector3, euler?: THREE.Euler) {
     if (!this.world) return null;
-    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z));
+    const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z);
+    if (euler) {
+      const q = new THREE.Quaternion().setFromEuler(euler);
+      desc.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
+    }
+    const body = this.world.createRigidBody(desc);
     const col = this.world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z), body);
     col.setFriction(0.8);
     return body;

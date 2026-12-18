@@ -162,8 +162,11 @@ const isDeadEnemy = (e: any) => e.state === 'dead';
     const pages = game.pickups.filter((p: any) => p.kind === 'page');
     if (!pages.length) { ok(`уровень ${id}: страница выдаётся отдельно (алтарь/босс)`); continue; }
     const pos = pages[0].mesh.position;
+    // «в стене» = бокс перекрывает тело игрока, а не просто крыша над головой
     const inWall = game.levelDef.boxes.some((b: any) => {
       const top = b.pos[1] + b.size[1] / 2;
+      const bottom = b.pos[1] - b.size[1] / 2;
+      if (bottom > pos.y + 1.8) return false;
       return top > pos.y + 0.2 && Math.abs(pos.x - b.pos[0]) < b.size[0] / 2 && Math.abs(pos.z - b.pos[2]) < b.size[2] / 2;
     });
     assert(!inWall, `уровень ${id}: страница не в стене (${pos.x}, ${pos.z})`);
@@ -289,10 +292,20 @@ const isDeadEnemy = (e: any) => e.state === 'dead';
       const { BESTIARY } = await import('../src/game/types');
       const fastest = Math.max(...Object.values(BESTIARY as any).map((d: any) => d.speed as number));
       assert(fastest < 7.5, `монстры медленнее бега героя (макс ${fastest})`);
-      // и возвращается к своему месту обитания, а не бегает за героем вечно
-      const farBefore = walker.pos.distanceTo(walker.home);
-      for (let i = 0; i < 60; i++) game.updateEnemies(0.016);
-      assert(walker.pos.distanceTo(walker.home) <= farBefore + 0.01, 'без цели монстр идёт домой');
+      // и не преследует героя, а возвращается к своему месту обитания
+      const toPlayer0 = walker.pos.distanceTo(game.pos);
+      for (let i = 0; i < 90; i++) game.updateEnemies(0.016);
+      assert(walker.pos.distanceTo(game.pos) > toPlayer0 * 0.98,
+        'без цели монстр не бежит за героем');
+      // вернулся в свой район: ставим его в 12 м от дома и отпускаем
+      walker.alerted = false;
+      walker.state = 'idle';
+      walker.pos.set(walker.home.x + 12, walker.pos.y, walker.home.z);
+      game.pos.set(walker.home.x + 90, 1.85, walker.home.z);
+      const homeBefore = walker.pos.distanceTo(walker.home);
+      for (let i = 0; i < 160; i++) { walker.alerted = false; game.updateEnemies(0.016); }
+      assert(walker.pos.distanceTo(walker.home) < homeBefore - 1,
+        `без цели монстр идёт домой (${homeBefore.toFixed(1)} → ${walker.pos.distanceTo(walker.home).toFixed(1)} м)`);
     }
 
     // габариты моделей: никакая деталь не «улетает» вперёд/в стороны и не уходит под пол
@@ -315,6 +328,84 @@ const isDeadEnemy = (e: any) => e.state === 'dead';
         });
         assert(stray === 0, `${id}: деталей, торчащих вперёд/в стороны — ${stray}`);
       }
+    }
+  }
+
+  // 7i. анимации атаки: замах рукой, прыжок-укус, колдовство, удар всем телом
+  {
+    const { spawnEnemy, animateEnemy, rigOf } = await import('../src/entities/Enemy');
+    const probe = (enemyId: string, kind?: string) => {
+      const e: any = spawnEnemy(game.scene, enemyId, new THREE.Vector3(0, 0, 0));
+      if (kind) e.def = { ...e.def, attack: kind };
+      e.state = 'attack';
+      e.attackDur = 0.6;
+      e.attackT = 0.6;
+      const rig = rigOf(e)!;
+      const armBefore = rig.armR ? rig.armR.rotation.x : 0;
+      let maxArm = 0, maxLift = 0, maxLean = 0, maxArmL = 0;
+      for (let i = 0; i < 30; i++) {
+        animateEnemy(e, 0.016);
+        if (rig.armR) maxArm = Math.max(maxArm, Math.abs(rig.armR.rotation.x));
+        if (rig.armL) maxArmL = Math.max(maxArmL, Math.abs(rig.armL.rotation.x));
+        maxLift = Math.max(maxLift, rig.body.position.y);
+        maxLean = Math.max(maxLean, Math.abs(rig.body.rotation.x));
+      }
+      return { e, rig, armBefore, maxArm, maxArmL, maxLift, maxLean };
+    };
+    const swing = probe('Ettin', 'swing');
+    assert(swing.maxArm > 1.2, `замах рукой: амплитуда ${swing.maxArm.toFixed(2)} рад`);
+    const bite = probe('Stalker', 'bite');
+    assert(bite.maxLift > 0.2, `прыжок-укус: отрыв от земли ${bite.maxLift.toFixed(2)} м`);
+    const cast = probe('Banshee', 'cast');
+    assert(cast.maxArmL > 1.0 && cast.maxArm > 1.0, `колдовство: обе руки вверх (${cast.maxArm.toFixed(2)}/${cast.maxArmL.toFixed(2)} рад)`);
+    const slam = probe('Golem', 'slam');
+    assert(slam.maxArm > 1.0 && slam.maxLean > 0.1, `удар всем телом: замах ${slam.maxArm.toFixed(2)}, наклон ${slam.maxLean.toFixed(2)}`);
+    // всадник-кентавр и боссы тоже умеют замахиваться
+    const bossId = 'Maulotaur';
+    const { spawnBoss } = await import('../src/entities/bosses');
+    const boss: any = spawnBoss(game.scene, bossId, new THREE.Vector3(4, 0, 4));
+    boss.attackDur = 0.6; boss.attackT = 0.6;
+    const brig = rigOf(boss)!;
+    let bossArm = 0;
+    for (let i = 0; i < 30; i++) { animateEnemy(boss, 0.016); if (brig.armR) bossArm = Math.max(bossArm, Math.abs(brig.armR.rotation.x)); }
+    assert(bossArm > 1.0, `босс тоже замахивается (${bossArm.toFixed(2)} рад)`);
+  }
+
+  // 7j. с монстров выпадают аптечки/мана/зелья, а рычаг будит стражу у портала
+  {
+    game.loadLevel(1);
+    game.graceT = 0;
+    const before = game.pickups.length;
+    const foes = [...game.enemies];
+    for (const e of foes) { e.hp = 0; (game as any).onEnemyKilled(e, 'staff'); }
+    const dropped = game.pickups.length - before;
+    assert(dropped >= 2, `с врагов выпадает добыча (${dropped} предметов с ${foes.length} врагов)`);
+    const kinds = new Set(game.pickups.slice(before).map((p: any) => p.kind));
+    assert(kinds.has('health') || kinds.has('mana'), `дроп — аптечки/мана (${[...kinds].join(', ')})`);
+
+    // рычаг → стража у портала
+    const wasCount = game.enemies.length;
+    const spawned = game.spawnAmbush(2);
+    assert(spawned === 2, `рычаг вызывает стражу (${spawned} врага)`);
+    const ambush = game.enemies.slice(wasCount);
+    const portal = new THREE.Vector3(game.levelDef.portalPos[0], 0, game.levelDef.portalPos[2]);
+    for (const a of ambush) {
+      const d = Math.hypot(a.pos.x - portal.x, a.pos.z - portal.z);
+      assert(d < 9, `стража появляется у портала (${d.toFixed(1)} м)`);
+      assert(!game.enemyBlocked(a.pos), 'стража не появляется внутри стены');
+    }
+  }
+
+  // 7k. уровни — настоящие постройки: у зданий есть крыша, а не отдельные стены
+  {
+    const { LEVELS } = await import('../src/levels/levels');
+    for (const def of LEVELS) {
+      // крыша = горизонтальная плита над стенами (скат или плоская) либо пещерный свод
+      const roofs = def.boxes.filter((b: any) =>
+        b.size[1] <= 0.7 && Math.min(b.size[0], b.size[2]) >= 4 && b.pos[1] >= 3);
+      assert(roofs.length >= 2, `уровень ${def.id}: у построек есть крыши (${roofs.length})`);
+      const walls = def.boxes.filter((b: any) => b.size[1] >= 2.5 && b.size[0] * b.size[2] <= 2);
+      assert(walls.length >= 4, `уровень ${def.id}: есть опоры/колонны (${walls.length})`);
     }
   }
 

@@ -20,23 +20,28 @@ export interface EnemyDef {
   scale?: number;
   color: number;
   levels: number[];
+  /** как монстр атакует — от этого зависит его анимация */
+  attack?: AttackKind;
 }
 
+/** Манера атаки: замах рукой, прыжок-укус, колдовство, удар всем телом. */
+export type AttackKind = 'swing' | 'bite' | 'cast' | 'slam';
+
 export const BESTIARY: Record<string, EnemyDef> = {
-  Stalker: { id: 'Stalker', name: 'Сталкер', hp: 30, damage: 8, speed: 4.4, range: 1.8, weakness: 'fire', color: 0x4a7c2e, levels: [1, 2, 3, 8] },
-  Ettin: { id: 'Ettin', name: 'Эттин', hp: 80, damage: 15, speed: 2.4, range: 2.4, weakness: 'ice', color: 0x8a6d3b, levels: [1, 2, 8], scale: 1.5 },
-  CentaurArcher: { id: 'CentaurArcher', name: 'Кентавр-лучник', hp: 40, damage: 8, speed: 3.6, range: 10, ranged: true, projectileType: 'physical', projectileSpeed: 18, weakness: 'lightning', color: 0xa0522d, levels: [2, 8] },
-  CentaurSwordsman: { id: 'CentaurSwordsman', name: 'Кентавр-мечник', hp: 50, damage: 15, speed: 4.0, range: 2.0, weakness: 'acid', color: 0x6b4a2f, levels: [3, 5, 8] },
-  Ophidian: { id: 'Ophidian', name: 'Офидиан', hp: 35, damage: 10, speed: 3.0, range: 9, ranged: true, projectileType: 'acid', projectileSpeed: 14, weakness: 'fire', color: 0x2e8b57, levels: [2, 4, 8] },
-  Slaughtaur: { id: 'Slaughtaur', name: 'Слаутавр', hp: 60, damage: 10, speed: 3.2, range: 11, ranged: true, projectileType: 'physical', projectileSpeed: 20, weakness: 'ice', color: 0x708090, levels: [4, 8] },
-  Golem: { id: 'Golem', name: 'Голем', hp: 120, damage: 25, speed: 1.8, range: 2.6, weakness: 'acid', color: 0x696969, levels: [4, 5, 6, 8], scale: 1.8 },
-  Revenant: { id: 'Revenant', name: 'Ревенант', hp: 70, damage: 15, speed: 3.5, range: 2.0, weakness: 'lightning', color: 0xd3d3d3, levels: [5, 6, 8] },
-  Banshee: { id: 'Banshee', name: 'Банши', hp: 50, damage: 10, speed: 3.7, range: 8, flying: true, ranged: true, projectileType: 'dark', projectileSpeed: 12, weakness: 'fire', color: 0x9370db, levels: [3, 6, 7, 8] },
-  Afrit: { id: 'Afrit', name: 'Африт', hp: 60, damage: 12, speed: 3.5, range: 10, flying: true, ranged: true, projectileType: 'fire', projectileSpeed: 13, weakness: 'ice', color: 0xff4500, levels: [3, 4, 8] },
-  DarkBishop: { id: 'DarkBishop', name: 'Тёмный епископ', hp: 90, damage: 20, speed: 3.0, range: 11, flying: true, ranged: true, projectileType: 'dark', projectileSpeed: 15, weakness: 'holy', color: 0x2f1b4e, levels: [5, 6, 7, 8] },
-  Wendigo: { id: 'Wendigo', name: 'Вендиго', hp: 60, damage: 12, speed: 3.8, range: 9, ranged: true, projectileType: 'ice', projectileSpeed: 14, weakness: 'fire', color: 0xadd8e6, levels: [7, 8] },
-  ChaosSerpent: { id: 'ChaosSerpent', name: 'Хаос-змей', hp: 100, damage: 15, speed: 3.4, range: 10, ranged: true, projectileType: 'fire', projectileSpeed: 16, weakness: 'lightning', color: 0x8b0000, levels: [6, 8] },
-  Reiver: { id: 'Reiver', name: 'Рейвер', hp: 55, damage: 12, speed: 3.6, range: 2.0, weakness: 'fire', color: 0x4a4a6a, levels: [3, 7] },
+  Stalker: { id: 'Stalker', name: 'Сталкер', hp: 30, damage: 8, speed: 4.4, range: 1.8, weakness: 'fire', color: 0x4a7c2e, levels: [1, 2, 3, 8], attack: 'bite' },
+  Ettin: { id: 'Ettin', name: 'Эттин', hp: 80, damage: 15, speed: 2.4, range: 2.4, weakness: 'ice', color: 0x8a6d3b, levels: [1, 2, 8], scale: 1.5 , attack: 'swing' },
+  CentaurArcher: { id: 'CentaurArcher', name: 'Кентавр-лучник', hp: 40, damage: 8, speed: 3.6, range: 10, ranged: true, projectileType: 'physical', projectileSpeed: 18, weakness: 'lightning', color: 0xa0522d, levels: [2, 8], attack: 'cast' },
+  CentaurSwordsman: { id: 'CentaurSwordsman', name: 'Кентавр-мечник', hp: 50, damage: 15, speed: 4.0, range: 2.0, weakness: 'acid', color: 0x6b4a2f, levels: [3, 5, 8], attack: 'swing' },
+  Ophidian: { id: 'Ophidian', name: 'Офидиан', hp: 35, damage: 10, speed: 3.0, range: 9, ranged: true, projectileType: 'acid', projectileSpeed: 14, weakness: 'fire', color: 0x2e8b57, levels: [2, 4, 8], attack: 'cast' },
+  Slaughtaur: { id: 'Slaughtaur', name: 'Слаутавр', hp: 60, damage: 10, speed: 3.2, range: 11, ranged: true, projectileType: 'physical', projectileSpeed: 20, weakness: 'ice', color: 0x708090, levels: [4, 8], attack: 'cast' },
+  Golem: { id: 'Golem', name: 'Голем', hp: 120, damage: 25, speed: 1.8, range: 2.6, weakness: 'acid', color: 0x696969, levels: [4, 5, 6, 8], scale: 1.8 , attack: 'slam' },
+  Revenant: { id: 'Revenant', name: 'Ревенант', hp: 70, damage: 15, speed: 3.5, range: 2.0, weakness: 'lightning', color: 0xd3d3d3, levels: [5, 6, 8], attack: 'swing' },
+  Banshee: { id: 'Banshee', name: 'Банши', hp: 50, damage: 10, speed: 3.7, range: 8, flying: true, ranged: true, projectileType: 'dark', projectileSpeed: 12, weakness: 'fire', color: 0x9370db, levels: [3, 6, 7, 8], attack: 'cast' },
+  Afrit: { id: 'Afrit', name: 'Африт', hp: 60, damage: 12, speed: 3.5, range: 10, flying: true, ranged: true, projectileType: 'fire', projectileSpeed: 13, weakness: 'ice', color: 0xff4500, levels: [3, 4, 8], attack: 'cast' },
+  DarkBishop: { id: 'DarkBishop', name: 'Тёмный епископ', hp: 90, damage: 20, speed: 3.0, range: 11, flying: true, ranged: true, projectileType: 'dark', projectileSpeed: 15, weakness: 'holy', color: 0x2f1b4e, levels: [5, 6, 7, 8], attack: 'cast' },
+  Wendigo: { id: 'Wendigo', name: 'Вендиго', hp: 60, damage: 12, speed: 3.8, range: 9, ranged: true, projectileType: 'ice', projectileSpeed: 14, weakness: 'fire', color: 0xadd8e6, levels: [7, 8], attack: 'bite' },
+  ChaosSerpent: { id: 'ChaosSerpent', name: 'Хаос-змей', hp: 100, damage: 15, speed: 3.4, range: 10, ranged: true, projectileType: 'fire', projectileSpeed: 16, weakness: 'lightning', color: 0x8b0000, levels: [6, 8], attack: 'bite' },
+  Reiver: { id: 'Reiver', name: 'Рейвер', hp: 55, damage: 12, speed: 3.6, range: 2.0, weakness: 'fire', color: 0x4a4a6a, levels: [3, 7], attack: 'swing' },
 };
 
 export interface BossDef {
