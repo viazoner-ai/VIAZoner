@@ -84,7 +84,11 @@ export class Game {
   fireTrail: { pos: THREE.Vector3; t: number }[] = [];
   acidPools: { pos: THREE.Vector3; t: number; dmg: number }[] = [];
 
+  private container: HTMLElement;
+  private onResize = () => this.resize();
+
   constructor(container: HTMLElement, stats: PlayerStats, onHUD: (h: HUDState) => void) {
+    this.container = container;
     this.stats = stats;
     this.onHUD = onHUD;
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -98,6 +102,17 @@ export class Game {
     this.input = new Input(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(75, (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight), 0.1, 300);
     this.scene = new THREE.Scene();
+    window.addEventListener('resize', this.onResize);
+  }
+
+  /** Подгоняем канвас и камеру под размер контейнера (иначе картинка растягивается). */
+  resize() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
   }
 
   async init() {
@@ -354,8 +369,10 @@ export class Game {
 
   updatePlayer(dt: number) {
     const [dx, dy] = this.input.consumeMouse();
-    this.yaw -= dx * 0.0022;
-    this.pitch -= dy * 0.0022;
+    // некоторые браузеры дают огромный скачок movement при захвате указателя
+    const clampDelta = (v: number) => Math.max(-200, Math.min(200, v));
+    this.yaw -= clampDelta(dx) * 0.0022;
+    this.pitch -= clampDelta(dy) * 0.0022;
     this.pitch = THREE.MathUtils.clamp(this.pitch, -1.4, 1.4);
 
     // оружие колесом / цифрами
@@ -383,20 +400,13 @@ export class Game {
     if (this.input.isDown('KeyS')) move.sub(fwd);
     if (this.input.isDown('KeyD')) move.add(right);
     if (this.input.isDown('KeyA')) move.sub(right);
-    if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed * dt);
+    // целевая скорость в м/с (без деления на dt — это и был источник NaN)
+    if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed);
 
-    // лёд: инерция
-    if (this.onIce()) {
-      this.vel.x = this.vel.x * 0.92 + move.x * 0.08;
-      this.vel.z = this.vel.z * 0.92 + move.z * 0.08;
-    } else {
-      this.vel.x = move.x / Math.max(dt, 0.001) * 0.2 + this.vel.x * 0.8;
-      this.vel.z = move.z / Math.max(dt, 0.001) * 0.2 + this.vel.z * 0.8;
-      // упрощённо: напрямую
-      this.vel.x = move.x / dt * 0.9;
-      this.vel.z = move.z / dt * 0.9;
-      if (move.lengthSq() === 0) { this.vel.x *= 0.8; this.vel.z *= 0.8; }
-    }
+    // сглаживание скорости; на льду — с инерцией
+    const accel = 1 - Math.exp(-(this.onIce() ? 2.5 : 14) * dt);
+    this.vel.x += (move.x - this.vel.x) * accel;
+    this.vel.z += (move.z - this.vel.z) * accel;
 
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
@@ -412,6 +422,13 @@ export class Game {
     else if (this.pos.y > ground + 0.1) this.onGround = false;
 
     this.collide(this.pos);
+    // страховка: если позиция испортилась (NaN), возвращаем игрока на старт,
+    // иначе камера перестаёт рисовать мир (виден только фон)
+    if (!Number.isFinite(this.pos.x) || !Number.isFinite(this.pos.y) || !Number.isFinite(this.pos.z)) {
+      this.pos.set(this.levelDef.spawn[0], 1.6, this.levelDef.spawn[2]);
+      this.vel.set(0, 0, 0);
+      this.showMessage('Позиция сброшена на точку старта');
+    }
     this.physics.setPlayerPos(this.pos);
 
     // камера
@@ -1206,7 +1223,8 @@ export class Game {
   loop = () => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    // dt не должен быть 0: иначе деление на него давало NaN и камера «умирала»
+    const dt = Math.min(Math.max(this.clock.getDelta(), 1e-4), 0.05);
     if (!this.paused && !this.dead) {
       this.updatePlayer(dt);
       if (this.input.mouseDown) this.tryAttack();
@@ -1269,6 +1287,7 @@ export class Game {
   destroy() {
     this.running = false;
     cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.onResize);
     this.input.dispose();
     this.audio.close();
     // освобождаем GPU-ресурсы и убираем канвас из DOM
