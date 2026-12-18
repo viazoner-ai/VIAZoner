@@ -6,6 +6,9 @@ import react from '@vitejs/plugin-react';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => ({
+  // Project site на GitHub Pages живёт по адресу /<repo>/, поэтому в CI собираем с base.
+  // Локально и в превью — корень, чтобы ничего не ломалось.
+  base: process.env.GITHUB_ACTIONS || process.env.PAGES_BASE ? (process.env.PAGES_BASE || '/VIAZoner/') : '/',
   server: {
     port: 3000,
     host: '0.0.0.0',

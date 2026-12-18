@@ -138,6 +138,18 @@ node server/seed.js --force  # пересоздать с нуля
 | `#/login`, `#/register` | Вход и регистрация с выбором роли |
 | `#/game` | **VIAZoner** — FPS-игра (Three.js + Rapier): 8 уровней-хабов, 6 боссов, головоломки A–G, книга из 8 страниц, алтарь и две концовки |
 
+### Деплой на GitHub Pages
+
+Pages должен собирать проект, а не отдавать исходники: в репозитории `index.html` ссылается на
+`/src/main.tsx` (TSX), и при прямой раздаче браузер ничего не запускает — видна только заставка.
+Поэтому добавлен workflow `.github/workflows/deploy-pages.yml` (сборка Vite + публикация `dist`).
+
+**Один раз включите:** GitHub → Settings → Pages → Build and deployment → Source: **GitHub Actions**
+(после этого каждый push в `main`/`arena/**` пересобирает сайт автоматически).
+
+Адрес сайта: `https://viazoner-ai.github.io/VIAZoner/`, игра: `.../VIAZoner/#/game`
+и `.../VIAZoner/game.html`. Сборка в CI идёт с `base: '/VIAZoner/'` (см. `vite.config.ts`).
+
 ### VIAZoner (игра)
 
 Игра живёт в этом же репозитории и грузится отдельным lazy-чанком, поэтому сайт остаётся быстрым.

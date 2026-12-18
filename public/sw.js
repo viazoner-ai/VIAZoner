@@ -1,8 +1,11 @@
 // Service worker: сеть в приоритете для HTML и JS, кеш — только как офлайн-фолбэк.
 // Раньше HTML кешировался навсегда, из-за чего после деплоя отдавался старый
 // index.html со ссылками на несуществующие ассеты — приложение «висело» на сплэше.
-const CACHE = 'volonterby-v2';
-const CORE = ['/', '/index.html', '/game.html', '/manifest.webmanifest', '/icons/logo.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
+const CACHE = 'volonterby-v3';
+// на GitHub Pages проект живёт в подкаталоге (/VIAZoner/), поэтому пути берём от scope
+const BASE = new URL('./', self.location.href).pathname;
+const CORE = ['', 'index.html', 'game.html', 'manifest.webmanifest', 'icons/logo.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']
+  .map((p) => BASE + p);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -40,7 +43,7 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((c) => c || caches.match('/index.html')))
+        .catch(() => caches.match(req).then((c) => c || caches.match(BASE + 'index.html')))
     );
     return;
   }

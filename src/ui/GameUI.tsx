@@ -129,7 +129,7 @@ export function MainMenu({ hasSave, onStart, onContinue, onNew }: { hasSave: boo
           </div>
         )}
         <div className="text-center mt-4">
-          <a href="/" className="text-stone-400 text-sm underline">← На volonter.by</a>
+          <a href="./" className="text-stone-400 text-sm underline">← На volonter.by</a>
         </div>
       </div>
     </div>
@@ -145,7 +145,7 @@ export function PauseMenu({ onResume, onRestart, onMenu }: { onResume: () => voi
           <button onClick={onResume} className="bg-amber-500 text-black font-bold py-3 rounded-xl">Продолжить</button>
           <button onClick={onRestart} className="bg-white/10 py-3 rounded-xl">Заново уровень</button>
           <button onClick={onMenu} className="bg-white/10 py-3 rounded-xl">В меню</button>
-          <a href="/" className="bg-white/5 text-stone-300 py-2.5 rounded-xl text-sm">← Выйти на volonter.by</a>
+          <a href="./" className="bg-white/5 text-stone-300 py-2.5 rounded-xl text-sm">← Выйти на volonter.by</a>
         </div>
       </div>
     </div>

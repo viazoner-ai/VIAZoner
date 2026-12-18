@@ -170,7 +170,7 @@ export default function GamePage() {
           <div className="max-w-md text-xs text-stone-500">Нужен браузер с WebGL2 и включённым JavaScript. Попробуйте обновить страницу или открыть игру в Chrome/Firefox.</div>
           <div className="flex gap-2">
             <button onClick={() => { setFatal(null); onContinue(); }} className="bg-amber-500 text-black font-bold px-5 py-2.5 rounded-xl">Повторить</button>
-            <a href="/" className="bg-white/10 px-5 py-2.5 rounded-xl">На volonter.by</a>
+            <a href="./" className="bg-white/10 px-5 py-2.5 rounded-xl">На volonter.by</a>
           </div>
         </div>
       )}
