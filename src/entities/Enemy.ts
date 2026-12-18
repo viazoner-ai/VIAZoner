@@ -21,6 +21,8 @@ export interface Enemy {
   home: THREE.Vector3;
   wanderT: number;
   bobT: number;
+  /** сколько враг уже упирается в препятствие (для «отхода») */
+  stuckT?: number;
   isBoss?: boolean;
   bossId?: string;
   // босс-механики
@@ -87,7 +89,9 @@ export function updateEnemy(
   playerPos: THREE.Vector3,
   dt: number,
   onAttack: (e: Enemy, dmg: number, type: MagicType) => void,
-  onShoot: (e: Enemy) => void
+  onShoot: (e: Enemy) => void,
+  /** Как именно перемещать врага (в игре — с обходом стен, иначе просто шаг). */
+  move?: (e: Enemy, dir: THREE.Vector3, dist: number) => void
 ) {
   if (e.state === 'dead') {
     e.mesh.rotation.x += dt * 2;
@@ -113,7 +117,7 @@ export function updateEnemy(
   if (e.state === 'chase') {
     const dir = playerPos.clone().sub(e.pos); dir.y = 0; dir.normalize();
     const sp = e.def.speed * dt;
-    e.pos.addScaledVector(dir, sp);
+    if (move) move(e, dir, sp); else e.pos.addScaledVector(dir, sp);
     e.mesh.rotation.y = Math.atan2(dir.x, dir.z);
   } else if (e.state === 'attack') {
     const dir = playerPos.clone().sub(e.pos); dir.y = 0;

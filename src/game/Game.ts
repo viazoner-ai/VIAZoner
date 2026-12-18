@@ -12,6 +12,7 @@ import { spawnLever, spawnDoor, spawnPlate, spawnBreakWall, type LeverEntity, ty
 import { Portal } from '../entities/Portal';
 import { spawnProjectile, type Projectile } from '../entities/Projectile';
 import { spawnPickup, type Pickup } from '../entities/Pickup';
+import { surfaceForTheme, surfaceMaterial, type SurfaceKind } from '../assets/procedural/textures';
 import { buildWeaponViewModel } from '../assets/procedural/models';
 import { getStageDef, checkAchievements, applyFind } from '../weapons/Weapons';
 
@@ -97,7 +98,7 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
     this.input = new Input(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(75, (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight), 0.1, 300);
@@ -148,10 +149,10 @@ export class Game {
     this.scene.background = new THREE.Color(def.sky);
     this.scene.fog = new THREE.FogExp2(def.fog, def.fogDensity);
 
-    // свет
-    const hemi = new THREE.HemisphereLight(def.ambient, 0x333333, 0.9);
+    // свет: меньше «плоской» заливки, больше направленного — фактура читается
+    const hemi = new THREE.HemisphereLight(def.ambient, 0x333333, 0.5);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(20, 30, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -167,10 +168,12 @@ export class Game {
       }
     }
 
-    // земля
+    // земля (процедурная фактура под тему уровня)
+    const surf = surfaceForTheme(def.theme);
+    const groundSize = def.bounds * 2 + 20;
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(def.bounds * 2 + 20, def.bounds * 2 + 20),
-      new THREE.MeshStandardMaterial({ color: def.groundColor, roughness: 1 })
+      new THREE.PlaneGeometry(groundSize, groundSize),
+      surfaceMaterial(surf.floor, def.groundColor, Math.max(6, Math.round(groundSize / 4)), { roughness: 1 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -179,7 +182,10 @@ export class Game {
     // боксы (стены/полы/лестницы)
     for (const b of def.boxes) {
       const geo = new THREE.BoxGeometry(b.size[0], b.size[1], b.size[2]);
-      const mat = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.95 });
+      const flat = b.size[1] < 0.8; // пол/ступень, а не стена
+      const kind: SurfaceKind = flat ? surf.floor : surf.wall;
+      const rep = Math.max(1, Math.round(Math.max(b.size[0], b.size[2]) / 4));
+      const mat = this.boxMaterial(kind, b.color, rep);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(b.pos[0], b.pos[1], b.pos[2]);
       mesh.castShadow = true; mesh.receiveShadow = true;
@@ -239,10 +245,11 @@ export class Game {
       this.pickups.push(spawnPickup(this.scene, p.kind, new THREE.Vector3(p.pos[0], p.pos[1], p.pos[2]), p.data));
     }
     // страница
-    if (def.pageFromBoss) {
-      // страница выпадет с босса; на уровне 8 она лежит в алтаре (выдаётся при входе)
+    if (def.pageFromBoss || def.id === 8) {
+      // страница выпадет с босса (на уровне 8 её выдаёт алтарь) —
+      // иначе она спавнилась внутри стены рядом с алтарём и была недосягаема
     } else {
-      this.pickups.push(spawnPickup(this.scene, 'page', new THREE.Vector3(def.pagePos[0], def.pagePos[1], def.pagePos[2]), { pageIndex: def.id - 1 }));
+      this.pickups.push(spawnPickup(this.scene, 'page', new THREE.Vector3(def.pagePos[0], Math.max(def.pagePos[1], 1), def.pagePos[2]), { pageIndex: def.id - 1 }));
     }
 
     // игрок
@@ -267,28 +274,28 @@ export class Game {
       let mesh: THREE.Object3D;
       if (def.theme === 'forest') {
         mesh = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 3, 7), new THREE.MeshStandardMaterial({ color: 0x5c4033 }));
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 3, 7), this.boxMaterial('wood', 0x5c4033, 2));
         trunk.position.y = 1.5; trunk.castShadow = true;
-        const top = new THREE.Mesh(new THREE.ConeGeometry(1.4, 2.5, 8), new THREE.MeshStandardMaterial({ color: 0x2d4a22 }));
+        const top = new THREE.Mesh(new THREE.ConeGeometry(1.4, 2.5, 8), this.boxMaterial('grass', 0x2d4a22, 2));
         top.position.y = 4; top.castShadow = true;
         mesh.add(trunk, top);
       } else if (def.theme === 'bones') {
         mesh = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 4, 6), new THREE.MeshStandardMaterial({ color: 0x2a2a2a }));
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 4, 6), this.boxMaterial('bone', 0x2a2a2a, 2));
         trunk.position.y = 2; trunk.castShadow = true;
         mesh.add(trunk);
       } else if (def.theme === 'desert') {
         mesh = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 3, 6), new THREE.MeshStandardMaterial({ color: 0x5c4033 }));
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 3, 6), this.boxMaterial('wood', 0x5c4033, 2));
         trunk.position.y = 1.5;
-        const top = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0x2e8b57 }));
+        const top = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), this.boxMaterial('moss', 0x2e8b57, 2));
         top.position.y = 3.2; top.scale.y = 0.6;
         mesh.add(trunk, top);
       } else if (def.theme === 'ice') {
-        mesh = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.5, 6), new THREE.MeshStandardMaterial({ color: 0xa0d8ef, roughness: 0.3 }));
+        mesh = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.5, 6), this.boxMaterial('ice', 0xa0d8ef, 1));
         mesh.position.y = 1.2;
       } else {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.5, 0.8), new THREE.MeshStandardMaterial({ color: 0x555555 }));
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.5, 0.8), this.boxMaterial('stone', 0x555555, 1));
         mesh.position.y = 1.2;
       }
       mesh.position.x = x; mesh.position.z = z;
@@ -328,6 +335,19 @@ export class Game {
     }
     // двери/стены не дают стоять (кроме открытых)
     return g;
+  }
+
+  private boxMats = new Map<string, THREE.MeshStandardMaterial>();
+
+  /** Одинаковые стены переиспользуют один материал — меньше шейдеров и текстур в памяти. */
+  boxMaterial(kind: SurfaceKind, color: number, repeat: number) {
+    const key = `${kind}:${color}:${repeat}`;
+    let m = this.boxMats.get(key);
+    if (!m) {
+      m = surfaceMaterial(kind, color, repeat, { roughness: 0.95 });
+      this.boxMats.set(key, m);
+    }
+    return m;
   }
 
   collide(pos: THREE.Vector3) {
@@ -863,7 +883,8 @@ export class Game {
             if (this.invisT > 0) return;
             const dir = this.pos.clone().sub(en.pos).normalize();
             this.projectiles.push(spawnProjectile(this.scene, en.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), dir, en.def.projectileSpeed || 14, en.def.damage, en.def.projectileType || 'physical', 'enemy'));
-          }
+          },
+          (en, dir, dist) => this.moveEnemySmart(en, dir, dist)
         );
         if (e.hp <= 0 && !isDead(e)) { e.state = 'dead'; this.onEnemyKilled(e, this.stats.currentWeapon); }
       }
@@ -898,24 +919,87 @@ export class Game {
     return !!d && !d.open;
   }
 
+  /** Точка занята стеной/закрытой дверью? Радиус врага — 0.45 м. */
+  enemyBlocked(pos: THREE.Vector3, flying = false): boolean {
+    if (flying) return false; // летающие враги проходят над геометрией
+    const top0 = pos.y;
+    for (const b of this.levelDef.boxes) {
+      const top = b.pos[1] + b.size[1] / 2;
+      const bottom = b.pos[1] - b.size[1] / 2;
+      // пол под ногами (и низкие ступени) препятствием не считаем:
+      // иначе все враги «застревали» в главном боксе-полу уровня
+      if (top0 + 0.4 >= top) continue;
+      if (top0 + 1.6 < bottom) continue;
+      if (Math.abs(pos.x - b.pos[0]) < b.size[0] / 2 + 0.45 && Math.abs(pos.z - b.pos[2]) < b.size[2] / 2 + 0.45) return true;
+    }
+    for (const d of this.doors) {
+      if (d.open) continue;
+      if (Math.abs(pos.x - d.pos.x) < d.size.x / 2 + 0.45 && Math.abs(pos.z - d.pos.z) < d.size.z / 2 + 0.45) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Движение врага с обходом препятствий: если прямой шаг упирается в стену,
+   * пробуем отвернуть (сначала на 30°, потом сильнее). Без этого враги
+   * «застревали» в стенах, упираясь в них лбом.
+   */
+  moveEnemySmart(e: Enemy, dir: THREE.Vector3, dist: number) {
+    if (e.def.flying) { e.pos.addScaledVector(dir, dist); return; }
+    const start = e.pos.clone();
+    const inside = this.enemyBlocked(start);
+    const angles = inside ? [0] : [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.1, -2.1];
+    const cos = Math.cos, sin = Math.sin;
+    for (const a of angles) {
+      const dx = dir.x * cos(a) - dir.z * sin(a);
+      const dz = dir.x * sin(a) + dir.z * cos(a);
+      const next = new THREE.Vector3(start.x + dx * dist, start.y, start.z + dz * dist);
+      const bd = this.levelDef.bounds - 1.5;
+      if (Math.abs(next.x) > bd || Math.abs(next.z) > bd) continue;
+      if (!this.enemyBlocked(next)) {
+        e.pos.copy(next);
+        e.stuckT = 0;
+        return;
+      }
+    }
+    // совсем зажало: отходим назад, чтобы не «втискиваться» в геометрию
+    e.stuckT = (e.stuckT || 0) + dist;
+    if (e.stuckT > 1.2) {
+      const back = new THREE.Vector3(start.x - dir.x * dist, start.y, start.z - dir.z * dist);
+      if (!this.enemyBlocked(back)) e.pos.copy(back);
+      e.stuckT = 0;
+    }
+  }
+
   collideEnemy(e: Enemy) {
+    if (e.def.flying) {
+      const fb = this.levelDef.bounds - 1;
+      e.pos.x = THREE.MathUtils.clamp(e.pos.x, -fb, fb);
+      e.pos.z = THREE.MathUtils.clamp(e.pos.z, -fb, fb);
+      return;
+    }
+    // отступ чуть больше, чем в enemyBlocked (0.45), иначе враг «выдавлен»
+    // ровно на границу и снова считается стоящим в стене
     // закрытые двери держат и врагов
     for (const d of this.doors) {
       if (d.open) continue;
       if (e.pos.y - 0.5 > d.pos.y + d.size.y / 2) continue;
       const dx = e.pos.x - d.pos.x; const dz = e.pos.z - d.pos.z;
-      if (Math.abs(dx) < d.size.x / 2 + 0.4 && Math.abs(dz) < d.size.z / 2 + 0.4) {
-        if (Math.abs(dx) > Math.abs(dz)) e.pos.x = d.pos.x + Math.sign(dx || 1) * (d.size.x / 2 + 0.4);
-        else e.pos.z = d.pos.z + Math.sign(dz || 1) * (d.size.z / 2 + 0.4);
+      if (Math.abs(dx) < d.size.x / 2 + 0.5 && Math.abs(dz) < d.size.z / 2 + 0.5) {
+        if (Math.abs(dx) > Math.abs(dz)) e.pos.x = d.pos.x + Math.sign(dx || 1) * (d.size.x / 2 + 0.5);
+        else e.pos.z = d.pos.z + Math.sign(dz || 1) * (d.size.z / 2 + 0.5);
       }
     }
     for (const b of this.levelDef.boxes) {
       const top = b.pos[1] + b.size[1] / 2;
-      if (e.pos.y > top) continue;
+      const bottom = b.pos[1] - b.size[1] / 2;
+      // стоим на этом боксе или он ниже нас — не сталкиваем
+      if (e.pos.y + 0.5 >= top) continue;
+      if (e.pos.y + 1.6 < bottom) continue;
       const dx = e.pos.x - b.pos[0]; const dz = e.pos.z - b.pos[2];
-      if (Math.abs(dx) < b.size[0] / 2 + 0.4 && Math.abs(dz) < b.size[2] / 2 + 0.4) {
-        if (Math.abs(dx) > Math.abs(dz)) e.pos.x = b.pos[0] + Math.sign(dx || 1) * (b.size[0] / 2 + 0.4);
-        else e.pos.z = b.pos[2] + Math.sign(dz || 1) * (b.size[2] / 2 + 0.4);
+      if (Math.abs(dx) < b.size[0] / 2 + 0.5 && Math.abs(dz) < b.size[2] / 2 + 0.5) {
+        if (Math.abs(dx) > Math.abs(dz)) e.pos.x = b.pos[0] + Math.sign(dx || 1) * (b.size[0] / 2 + 0.5);
+        else e.pos.z = b.pos[2] + Math.sign(dz || 1) * (b.size[2] / 2 + 0.5);
       }
     }
     const bd = this.levelDef.bounds - 1;
@@ -1089,7 +1173,12 @@ export class Game {
       if (pk.taken) continue;
       pk.mesh.rotation.y += 0.02;
       pk.mesh.position.y += Math.sin(performance.now() * 0.003 + i) * 0.002;
-      if (this.pos.distanceTo(pk.mesh.position) < 1.4) {
+      // расстояние по горизонтали: центр камеры выше предметов на ~1.9 м,
+      // поэтому старый distanceTo() делал страницы физически недосягаемыми
+      const dx = this.pos.x - pk.mesh.position.x;
+      const dz = this.pos.z - pk.mesh.position.z;
+      const dy = Math.abs(this.pos.y - pk.mesh.position.y);
+      if (dx * dx + dz * dz < 1.7 * 1.7 && dy < 2.6) {
         pk.taken = true;
         this.scene.remove(pk.mesh);
         this.pickups.splice(i, 1);
