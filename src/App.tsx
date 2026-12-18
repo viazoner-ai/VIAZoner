@@ -65,7 +65,7 @@ function TopBar() {
             ['#/help', 'fa-hands-holding-circle', 'Найти помощь'],
             ['#/volunteers', 'fa-people-group', 'Волонтёры'],
             ['#/messages', 'fa-comment-dots', 'Сообщения'],
-            ['#/game', 'fa-gamepad', 'VIAZoner'],
+            ['#/game', 'fa-gamepad', 'Тест игры'],
             user && ['#/cabinet', 'fa-table-cells-large', 'Кабинет'],
           ].filter(Boolean).map(([href, icon, label]: any) => (
             <a key={href} href={href}

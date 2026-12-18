@@ -6,7 +6,7 @@ import { HUD, MainMenu, PauseMenu, BookUI, AltarUI, EndingUI, DeathUI } from '..
 import { usePageTitle } from '../lib/router';
 
 export default function GamePage() {
-  usePageTitle('VIAZoner');
+  usePageTitle('Тест игры');
   const mountRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(null);
   const [stats, setStats] = useState<PlayerStats>(() => loadGame() || defaultStats());
