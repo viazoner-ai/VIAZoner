@@ -228,7 +228,8 @@ const isDeadEnemy = (e: any) => e.state === 'dead';
     victim.state = 'dead';
     const yBefore = victim.mesh.position.y;
     for (let i = 0; i < 25; i++) game.updateEnemies(0.016);
-    const tilt = Math.abs(victim.mesh.rotation.z);
+    const rig = victim.mesh.userData.rig;
+    const tilt = rig ? Math.abs(rig.body.rotation.x) : Math.abs(victim.mesh.rotation.z);
     assert(tilt > 1.2 && victim.mesh.position.y > yBefore - 0.15,
       `смерть: наклон ${tilt.toFixed(2)} рад, смещение по Y ${(victim.mesh.position.y - yBefore).toFixed(2)} м`);
     assert(!victim.bar || victim.bar.group.visible === false, 'полоска гаснет после смерти');
@@ -248,6 +249,73 @@ const isDeadEnemy = (e: any) => e.state === 'dead';
     for (let i = 0; i < 20; i++) game.updateEnemies(0.016);
     const buried = game.enemies.filter((e: any) => !e.def.flying && !isDeadEnemy(e) && e.pos.y < 0.2);
     assert(buried.length === 0, `уровень ${lvl}: врагов в полу ${buried.length}`);
+  }
+
+  // 7h. модели монстров артикулированные: есть ноги/руки/голова, шаг и поворот по движению
+  {
+    const { buildEnemyMesh } = await import('../src/assets/procedural/models');
+    for (const id of ['Stalker', 'Ettin', 'Ophidon' as any, 'Golem', 'Revenant']) {
+      if (id === 'Ophidon') continue;
+      const mesh = buildEnemyMesh(id, 0x556644, 1);
+      const rig = mesh.userData.rig;
+      assert(!!rig && !!rig.hipL && !!rig.hipR && !!rig.armL && !!rig.armR && !!rig.head,
+        `${id}: есть суставы (ноги/руки/голова)`);
+    }
+
+    game.loadLevel(1);
+    game.graceT = 0;
+    const walker: any = game.enemies.find((e: any) => !e.isBoss && !e.def.flying);
+    if (walker && walker.mesh.userData.rig) {
+      // ставим героя рядом, чтобы монстр пошёл (chase)
+      game.pos.set(walker.pos.x, 1.85, walker.pos.z + 6);
+      const legBefore = walker.mesh.userData.rig.hipL.rotation.x;
+      let maxLeg = 0;
+      for (let i = 0; i < 40; i++) {
+        game.updateEnemies(0.016);
+        maxLeg = Math.max(maxLeg, Math.abs(walker.mesh.userData.rig.hipL.rotation.x - legBefore));
+      }
+      assert(maxLeg > 0.2, `шаг ногами: амплитуда бедра ${maxLeg.toFixed(2)} рад`);
+      // смотрит в сторону движения
+      const dir = new THREE.Vector3(game.pos.x - walker.pos.x, 0, game.pos.z - walker.pos.z).normalize();
+      const want = Math.atan2(dir.x, dir.z);
+      const diff = Math.abs(((walker.mesh.rotation.y - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      assert(diff < 0.35, `смотрит по движению (расхождение ${diff.toFixed(2)} рад), а не боком`);
+
+      // от монстра реально можно убежать: вне «поводка» он теряет цель
+      game.pos.set(walker.pos.x + 90, 1.85, walker.pos.z);
+      for (let i = 0; i < 12; i++) game.updateEnemies(0.016);
+      assert(walker.state === 'idle' && !walker.alerted,
+        `убежали: монстр потерял цель (state ${walker.state})`);
+      const { BESTIARY } = await import('../src/game/types');
+      const fastest = Math.max(...Object.values(BESTIARY as any).map((d: any) => d.speed as number));
+      assert(fastest < 7.5, `монстры медленнее бега героя (макс ${fastest})`);
+      // и возвращается к своему месту обитания, а не бегает за героем вечно
+      const farBefore = walker.pos.distanceTo(walker.home);
+      for (let i = 0; i < 60; i++) game.updateEnemies(0.016);
+      assert(walker.pos.distanceTo(walker.home) <= farBefore + 0.01, 'без цели монстр идёт домой');
+    }
+
+    // габариты моделей: никакая деталь не «улетает» вперёд/в стороны и не уходит под пол
+    {
+      const { buildBossMesh } = await import('../src/assets/procedural/models');
+      for (const id of ['Stalker', 'Ettin', 'Golem', 'Revenant', 'Ophidian', 'Korax']) {
+        const mesh = id === 'Korax' ? buildBossMesh(id) : buildEnemyMesh(id, 0x556644, 1);
+        mesh.updateMatrixWorld(true);
+        const bb = new THREE.Box3().setFromObject(mesh);
+        const size = bb.getSize(new THREE.Vector3());
+        assert(size.z < size.y * 0.8, `${id}: корпус не растянут вперёд (z ${size.z.toFixed(2)} при высоте ${size.y.toFixed(2)})`);
+        assert(size.x < size.y * 1.0, `${id}: не шире, чем высок (x ${size.x.toFixed(2)})`);
+        assert(bb.min.y > -0.45 * (size.y / 2), `${id}: не проваливается под пол (min.y ${bb.min.y.toFixed(2)})`);
+        let stray = 0;
+        mesh.traverse((o: any) => {
+          if (!o.isMesh) return;
+          const p = new THREE.Vector3();
+          o.getWorldPosition(p);
+          if (Math.abs(p.z) > 0.55 * size.y || Math.abs(p.x) > 0.55 * size.y) stray++;
+        });
+        assert(stray === 0, `${id}: деталей, торчащих вперёд/в стороны — ${stray}`);
+      }
+    }
   }
 
   // 8. процедурные текстуры действительно есть
