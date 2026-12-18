@@ -45,6 +45,8 @@ async function setupDom() {
   return { w, mount };
 }
 
+const isDeadEnemy = (e: any) => e.state === 'dead';
+
 (async () => {
   const { mount } = await setupDom();
   const THREE = await import('../node_modules/three/build/three.module.js');
@@ -230,6 +232,22 @@ async function setupDom() {
     assert(tilt > 1.2 && victim.mesh.position.y > yBefore - 0.15,
       `смерть: наклон ${tilt.toFixed(2)} рад, смещение по Y ${(victim.mesh.position.y - yBefore).toFixed(2)} м`);
     assert(!victim.bar || victim.bar.group.visible === false, 'полоска гаснет после смерти');
+  }
+
+  // 7f. камера всегда в текущей сцене → оружие в руках видно на всех уровнях
+  for (let id = 1; id <= 8; id++) {
+    game.loadLevel(id);
+    assert(game.camera.parent === game.scene, `уровень ${id}: камера в сцене (оружие видно)`);
+  }
+  assert(!!game.viewModel && game.viewModel.parent === game.camera, 'модель оружия прикреплена к камере');
+
+  // 7g. враги стоят на полу, а не утопают в нём
+  for (const lvl of [1, 2, 5, 8]) {
+    game.loadLevel(lvl);
+    game.graceT = 0;
+    for (let i = 0; i < 20; i++) game.updateEnemies(0.016);
+    const buried = game.enemies.filter((e: any) => !e.def.flying && !isDeadEnemy(e) && e.pos.y < 0.2);
+    assert(buried.length === 0, `уровень ${lvl}: врагов в полу ${buried.length}`);
   }
 
   // 8. процедурные текстуры действительно есть
