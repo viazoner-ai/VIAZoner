@@ -58,6 +58,9 @@ export class Game {
   breakWalls: BreakWall[] = [];
   portal!: Portal;
   viewModel: THREE.Group | null = null;
+  /** остаток анимации удара (сек) и какая рука бьёт */
+  swingT = 0;
+  swingSide = 1;
   torches: THREE.PointLight[] = [];
 
   // игрок
@@ -359,6 +362,55 @@ export class Game {
     }
   }
 
+  /** Покачивание оружия при ходьбе и анимация удара (кулаки/посох/арбалет). */
+  updateViewModelAnim(dt: number, moving: number) {
+    const vm = this.viewModel;
+    if (!vm) return;
+    const t = performance.now() * 0.01;
+    const id = this.stats.currentWeapon;
+    this.swingT = Math.max(0, this.swingT - dt);
+    // 0..1 с пиком в середине удара
+    const p = this.swingT > 0 ? Math.sin((1 - this.swingT / (id === 'fists' ? 0.3 : 0.38)) * Math.PI) : 0;
+
+    // базовое положение + покачивание при ходьбе
+    let x = 0.35 + Math.cos(t * 0.5) * 0.005;
+    let y = -0.3 + Math.sin(t) * 0.01 - moving * 0.012 * Math.abs(Math.sin(t * 2.2));
+    let z = -0.6;
+    let rx = 0;
+    let ry = 0;
+    let rz = 0;
+
+    if (id === 'fists') {
+      // поочерёдные удары кулаками
+      x += this.swingSide * 0.05 * p;
+      z += 0.3 * p;
+      y += 0.06 * p;
+      rx = -0.55 * p;
+      rz = this.swingSide * 0.25 * p;
+    } else if (id === 'staff' || id === 'acidwand') {
+      // посох: замах сверху-справа вниз-влево
+      rz = -1.1 * p;
+      rx = -0.5 * p;
+      x -= 0.12 * p;
+      y += 0.1 * p;
+    } else if (id === 'crossbow') {
+      // отдача
+      z += 0.12 * p;
+      rx = 0.22 * p;
+      y -= 0.03 * p;
+    } else if (id === 'firebook') {
+      rx = -0.7 * p;
+      y += 0.1 * p;
+      rz = 0.2 * p;
+    } else {
+      z += 0.18 * p;
+      rx = -0.35 * p;
+    }
+
+    vm.position.set(x, y, z);
+    vm.rotation.set(rx, ry, rz);
+  }
+
   updateViewModel() {
     if (this.viewModel) {
       this.camera.remove(this.viewModel);
@@ -504,12 +556,9 @@ export class Game {
     this.camera.rotation.set(0, 0, 0);
     this.camera.rotateY(this.yaw);
     this.camera.rotateX(this.pitch);
-    // покачивание viewmodel
-    if (this.viewModel) {
-      const t = performance.now() * 0.01;
-      this.viewModel.position.y = -0.3 + Math.sin(t) * 0.01;
-      this.viewModel.position.x = 0.35 + Math.cos(t * 0.5) * 0.005;
-    }
+    // покачивание и замах оружия в руках
+    const speed01 = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 5);
+    this.updateViewModelAnim(dt, speed01);
 
     // мана реген
     this.mana = Math.min(this.stats.maxMana, this.mana + 4 * dt);
@@ -565,6 +614,9 @@ export class Game {
     if (this.mana < stageDef.manaCost) { this.showMessage('Не хватает маны'); return; }
     this.mana -= stageDef.manaCost;
     this.attackCd = stageDef.cooldown;
+    // анимация удара: кулак бьёт поочерёдно, жезл/посох описывает дугу
+    this.swingT = id === 'fists' ? 0.3 : 0.38;
+    this.swingSide *= -1;
 
     const origin = this.pos.clone();
     origin.y -= 0.1;

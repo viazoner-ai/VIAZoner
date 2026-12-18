@@ -1,7 +1,7 @@
 // Враги: FSM (idle/patrol/chase/attack/stunned/dead) + 13 типов
 import * as THREE from 'three';
 import { BESTIARY, type EnemyDef, type MagicType } from '../game/types';
-import { buildEnemyMesh } from '../assets/procedural/models';
+import { buildEnemyMesh, type Rig } from '../assets/procedural/models';
 
 export type EnemyState = 'idle' | 'chase' | 'attack' | 'stunned' | 'dead';
 
@@ -26,6 +26,10 @@ export interface Enemy {
   /** время с момента смерти и сторона, на которую заваливается тело */
   deadT?: number;
   fallDir?: number;
+  /** фаза шага для анимации ног */
+  walkPhase?: number;
+  /** враг «взведён»: заметил героя и гонится, пока тот не убежит далеко */
+  alerted?: boolean;
   /** полоска здоровья над монстром (создаётся и обновляется в Game) */
   bar?: import('./HealthBar').HealthBar;
   isBoss?: boolean;
@@ -89,16 +93,87 @@ export function damageEnemy(e: Enemy, dmg: number, type: MagicType, isHeadshot =
   return d;
 }
 
+/** Скелет модели (суставы), если модель артикулированная. */
+export function rigOf(e: Enemy): Rig | undefined {
+  return (e.mesh.userData.rig as Rig | undefined) ?? undefined;
+}
+
+/**
+ * Анимация врага: шаг ногами, взмахи руками, покачивание корпуса.
+ * Модели смотрят в +Z, поэтому поворот mesh.rotation.y = atan2(dir.x, dir.z) корректен.
+ */
+export function animateEnemy(e: Enemy, dt: number) {
+  const rig = rigOf(e);
+  if (!rig) return;
+  const walking = e.state === 'chase';
+  const amp = walking ? 0.62 : 0.06;
+  const phase = (e.walkPhase ?? 0) + dt * (walking ? 8 : 1.8);
+  e.walkPhase = phase;
+  const s = Math.sin(phase);
+
+  if (rig.hipL && rig.hipR) {
+    rig.hipL.rotation.x = s * amp;
+    rig.hipR.rotation.x = -s * amp;
+    if (rig.kneeL) rig.kneeL.rotation.x = Math.max(0, -s) * 0.75 * (walking ? 1 : 0.25);
+    if (rig.kneeR) rig.kneeR.rotation.x = Math.max(0, s) * 0.75 * (walking ? 1 : 0.25);
+  }
+  if (rig.hipBL && rig.hipBR) {
+    rig.hipBL.rotation.x = -s * amp;
+    rig.hipBR.rotation.x = s * amp;
+    if (rig.kneeBL) rig.kneeBL.rotation.x = Math.max(0, s) * 0.55 * (walking ? 1 : 0.25);
+    if (rig.kneeBR) rig.kneeBR.rotation.x = Math.max(0, -s) * 0.55 * (walking ? 1 : 0.25);
+  }
+  if (rig.armL && rig.armR) {
+    rig.armL.rotation.x = -s * amp * 0.75;
+    rig.armR.rotation.x = s * amp * 0.75;
+    rig.armL.rotation.z = 0.08;
+    rig.armR.rotation.z = -0.08;
+  }
+  if (rig.wings) {
+    rig.wings.forEach((w, i) => { w.rotation.z = (i === 0 ? -1 : 1) * (0.2 + Math.sin(phase * 1.6) * 0.4); });
+  }
+  if (rig.tail) {
+    rig.tail.forEach((t, i) => {
+      t.rotation.y = Math.sin(phase * 0.8 - i * 0.7) * 0.22;
+      t.rotation.x = Math.sin(phase * 0.5 - i) * 0.05;
+    });
+  }
+  rig.body.position.y = Math.abs(s) * (walking ? 0.05 : 0.02);
+  rig.body.rotation.z = s * (walking ? 0.035 : 0.01);
+  if (rig.head) rig.head.rotation.y = Math.sin(phase * 0.35) * 0.09;
+}
+
 /** Падение тела: заваливается на бок, а не «сползает» в землю. */
 export function animateDeath(e: Enemy, dt: number) {
   e.deadT = (e.deadT || 0) + dt;
   if (e.fallDir === undefined) e.fallDir = Math.random() < 0.5 ? -1 : 1;
-  const k = Math.min(1, e.deadT / 0.45);
+  const k = Math.min(1, e.deadT / 0.6);
   const ease = 1 - Math.pow(1 - k, 3);
-  e.mesh.rotation.z = e.fallDir * (Math.PI / 2) * ease;
-  e.mesh.rotation.x *= 1 - ease;
+  const rig = rigOf(e);
+  if (rig) {
+    // падает вперёд/назад, ноги подгибаются, руки разлетаются
+    rig.body.rotation.x = e.fallDir * 1.45 * ease;
+    rig.body.rotation.z = e.fallDir * 0.14 * ease;
+    rig.body.position.y = Math.sin(k * Math.PI) * 0.12 + (1 - ease) * 0.05;
+    if (rig.hipL) rig.hipL.rotation.x = -0.7 * ease;
+    if (rig.hipR) rig.hipR.rotation.x = -0.35 * ease;
+    if (rig.kneeL) rig.kneeL.rotation.x = 0.8 * ease;
+    if (rig.kneeR) rig.kneeR.rotation.x = 0.4 * ease;
+    if (rig.hipBL) rig.hipBL.rotation.x = 0.5 * ease;
+    if (rig.hipBR) rig.hipBR.rotation.x = 0.3 * ease;
+    if (rig.kneeBL) rig.kneeBL.rotation.x = 0.6 * ease;
+    if (rig.kneeBR) rig.kneeBR.rotation.x = 0.45 * ease;
+    if (rig.armL) { rig.armL.rotation.z = 0.55 * ease; rig.armL.rotation.x = -0.4 * ease; }
+    if (rig.armR) { rig.armR.rotation.z = -0.55 * ease; rig.armR.rotation.x = -0.25 * ease; }
+    if (rig.head) rig.head.rotation.x = 0.35 * ease;
+    if (rig.tail) rig.tail.forEach((t, i) => { t.rotation.y = Math.sin((e.deadT ?? 0) * 1.5 - i) * 0.1 * (1 - ease); });
+    e.mesh.rotation.z = 0;
+  } else {
+    e.mesh.rotation.z = e.fallDir * (Math.PI / 2) * ease;
+    e.mesh.rotation.x *= 1 - ease;
+  }
   // уборка начинается только после того, как тело уже упало
-  if (e.deadT > 2.4) e.mesh.position.y = Math.max(-0.9, e.mesh.position.y - dt * 0.4);
+  if (e.deadT > 2.6) e.mesh.position.y = Math.max(-0.9, e.mesh.position.y - dt * 0.4);
 }
 
 export function updateEnemy(
@@ -123,8 +198,14 @@ export function updateEnemy(
   e.bobT += dt;
   const dist = e.pos.distanceTo(playerPos);
   const aggro = 22;
+  const leash = 30;
 
-  if (dist < aggro) {
+  // Гистерезис: заметил — гонится, но стоит убежать дальше leash — теряет цель
+  // и возвращается к месту обитания. Так от монстров реально уйти.
+  if (dist < aggro) e.alerted = true;
+  else if (dist > leash) e.alerted = false;
+
+  if (e.alerted && dist < leash) {
     e.state = e.def.ranged && dist > e.def.range * 0.7 ? 'chase' : dist <= e.def.range ? 'attack' : 'chase';
   } else {
     e.state = 'idle';
@@ -144,17 +225,27 @@ export function updateEnemy(
       e.attackCd = e.def.ranged ? 1.6 : 1.0;
     }
   } else {
-    // idle: блуждание
-    e.wanderT -= dt;
-    if (e.wanderT <= 0) {
-      e.wanderT = 2 + Math.random() * 2;
-      const a = Math.random() * Math.PI * 2;
-      e.pos.x += Math.cos(a) * 1.5;
-      e.pos.z += Math.sin(a) * 1.5;
-      e.pos.x = THREE.MathUtils.clamp(e.pos.x, e.home.x - 6, e.home.x + 6);
-      e.pos.z = THREE.MathUtils.clamp(e.pos.z, e.home.z - 6, e.home.z + 6);
+    // idle: возврат к месту обитания шагом, иначе блуждание
+    const fromHome = e.pos.distanceTo(e.home);
+    if (fromHome > 7) {
+      const back = e.home.clone().sub(e.pos); back.y = 0; back.normalize();
+      const bs = e.def.speed * 0.5 * dt;
+      if (move) move(e, back, bs); else e.pos.addScaledVector(back, bs);
+      e.mesh.rotation.y = Math.atan2(back.x, back.z);
+    } else {
+      e.wanderT -= dt;
+      if (e.wanderT <= 0) {
+        e.wanderT = 2 + Math.random() * 2;
+        const a = Math.random() * Math.PI * 2;
+        e.pos.x += Math.cos(a) * 1.5;
+        e.pos.z += Math.sin(a) * 1.5;
+        e.pos.x = THREE.MathUtils.clamp(e.pos.x, e.home.x - 6, e.home.x + 6);
+        e.pos.z = THREE.MathUtils.clamp(e.pos.z, e.home.z - 6, e.home.z + 6);
+      }
     }
   }
+
+  animateEnemy(e, dt);
 
   // полёт: зависание
   if (e.def.flying) {
