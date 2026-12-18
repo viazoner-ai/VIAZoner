@@ -1,6 +1,6 @@
 // Боссы: 6 уникальных механик
 import * as THREE from 'three';
-import { BOSSES, type MagicType } from '../game/types';
+import { BOSSES, type MagicType, type AttackKind } from '../game/types';
 import { buildBossMesh } from '../assets/procedural/models';
 import type { Enemy } from './Enemy';
 
@@ -12,7 +12,12 @@ export function spawnBoss(scene: THREE.Scene, bossId: string, pos: THREE.Vector3
   scene.add(mesh);
   const base: any = {
     id: 'boss-' + bossId,
-    def: { id: bossId, name: def.name, hp: def.hp, damage: 15, speed: 2.5, range: 2.5, color: 0x000000, levels: [def.level] },
+    def: {
+      id: bossId, name: def.name, hp: def.hp, damage: 15, speed: 2.5, range: 2.5,
+      color: 0x000000, levels: [def.level],
+      attack: (bossId === 'Maulotaur' ? 'slam' : bossId === 'DeathWyvern' ? 'bite'
+        : bossId === 'Korax' ? 'swing' : 'cast') as AttackKind,
+    },
     mesh, pos: pos.clone(),
     hp: def.hp, maxHp: def.hp,
     state: 'idle' as const,

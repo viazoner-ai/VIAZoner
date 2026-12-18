@@ -200,9 +200,14 @@ export class Game {
       const mat = this.boxMaterial(kind, b.color, rep);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(b.pos[0], b.pos[1], b.pos[2]);
+      if (b.rot) mesh.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
       mesh.castShadow = true; mesh.receiveShadow = true;
       this.scene.add(mesh);
-      this.physics.addStaticBox(new THREE.Vector3(b.pos[0], b.pos[1], b.pos[2]), new THREE.Vector3(b.size[0] / 2, b.size[1] / 2, b.size[2] / 2));
+      this.physics.addStaticBox(
+        new THREE.Vector3(b.pos[0], b.pos[1], b.pos[2]),
+        new THREE.Vector3(b.size[0] / 2, b.size[1] / 2, b.size[2] / 2),
+        b.rot ? new THREE.Euler(b.rot[0], b.rot[1], b.rot[2]) : undefined
+      );
     }
 
     // покрытия земли: тропы, дороги, трава, вода, болото
@@ -373,19 +378,15 @@ export class Game {
     const p = this.swingT > 0 ? Math.sin((1 - this.swingT / (id === 'fists' ? 0.3 : 0.38)) * Math.PI) : 0;
 
     // базовое положение + покачивание при ходьбе
-    let x = 0.35 + Math.cos(t * 0.5) * 0.005;
-    let y = -0.3 + Math.sin(t) * 0.01 - moving * 0.012 * Math.abs(Math.sin(t * 2.2));
-    let z = -0.6;
+    let x = 0.42 + Math.cos(t * 0.5) * 0.005;
+    let y = -0.34 + Math.sin(t) * 0.01 - moving * 0.012 * Math.abs(Math.sin(t * 2.2));
+    let z = -0.62;
     let rx = 0;
     let ry = 0;
     let rz = 0;
 
     if (id === 'fists') {
-      // поочерёдные удары кулаками
-      x += this.swingSide * 0.05 * p;
-      z += 0.3 * p;
-      y += 0.06 * p;
-      rx = -0.55 * p;
+      // кулаки не рисуем: удар читается по «толчку» камеры и врагу
       rz = this.swingSide * 0.25 * p;
     } else if (id === 'staff' || id === 'acidwand') {
       // посох: замах сверху-справа вниз-влево
@@ -784,8 +785,46 @@ export class Game {
       this.showMessage(`Тотем разрушен (${done}/${total})`);
       if (done >= total) for (const d of this.doors) if (d.id === 'd3-1') this.openDoor(d);
     }
+    // действие в мире будит стражу: у портала появляются новые монстры
+    this.spawnAmbush(2);
+
     this.updatePortalState();
     this.pushHUD();
+  }
+
+  /**
+   * Стража у портала: после нажатия рычага/кристалла рядом с порталом появляются враги.
+   * Так герою приходится не только дойти до рычага, но и вернуться с боем.
+   */
+  spawnAmbush(count = 2): number {
+    const def = this.levelDef;
+    if (!def || def.id === 8) return 0; // на финале стража не нужна
+    const pool = [...new Set(def.enemies.map((x) => x.id))].filter((id) => BESTIARY[id] && !BESTIARY[id].flying);
+    if (!pool.length) return 0;
+    let spawned = 0;
+    for (let i = 0; i < count; i++) {
+      const id = pool[Math.floor(Math.random() * pool.length)];
+      const baseAngle = Math.random() * Math.PI * 2;
+      const p = new THREE.Vector3();
+      let found = false;
+      for (let k = 0; k < 12 && !found; k++) {
+        const a = baseAngle + k * 0.7;
+        const r = 3.6 + k * 0.5;
+        p.set(def.portalPos[0] + Math.cos(a) * r, 0, def.portalPos[2] + Math.sin(a) * r);
+        p.y = this.enemyGround(p.x, p.z, 0);
+        if (!this.enemyBlocked(p)) found = true;
+      }
+      if (!found) continue;
+      const e = spawnEnemy(this.scene, id, p.clone());
+      e.pos.y = this.enemyGround(p.x, p.z, p.y);
+      e.state = 'chase';
+      e.alerted = true;
+      e.mesh.position.copy(e.pos);
+      this.enemies.push(e);
+      spawned++;
+    }
+    if (spawned) this.showMessage(`Стража проснулась: у портала ${spawned} новых врага!`);
+    return spawned;
   }
 
   /** Дверь, открываемая последовательностью рычагов (тип B) на текущем уровне. */
@@ -901,8 +940,19 @@ export class Game {
     if (weapon === 'fists' || weapon === 'staff') this.stats.counters.meleeKills++;
     if (weapon === 'staff') this.stats.counters.staffKills++;
     if (weapon === 'crossbow') this.stats.counters.crossbowKills++;
-    // дроп
-    if (Math.random() < 0.25) this.pickups.push(spawnPickup(this.scene, Math.random() < 0.5 ? 'health' : 'mana', new THREE.Vector3(e.pos.x, 0.5, e.pos.z)));
+    // дроп: аптечки-капсулы, мана, зелья. Боссы и крупные твари дают больше
+    const drops = e.isBoss ? 3 : e.maxHp >= 80 ? 2 : Math.random() < 0.55 ? 1 : 0;
+    for (let i = 0; i < drops; i++) {
+      const r = Math.random();
+      const kind = r < 0.45 ? 'health' : r < 0.72 ? 'mana' : 'potion';
+      const data = kind === 'potion'
+        ? { potion: Math.random() < 0.7 ? 'heal' : Math.random() < 0.5 ? 'firebomb' : 'antidote' }
+        : undefined;
+      const a = Math.random() * Math.PI * 2;
+      const r2 = 0.6 + Math.random() * 1.2;
+      this.pickups.push(spawnPickup(this.scene, kind,
+        new THREE.Vector3(e.pos.x + Math.cos(a) * r2, 0.55, e.pos.z + Math.sin(a) * r2), data));
+    }
     // босс
     if (e.isBoss) {
       this.audio.boss();
@@ -1205,6 +1255,12 @@ export class Game {
 
   bossAction(a: BossAction, e: Enemy) {
     const origin = e.pos.clone(); origin.y += 1.5;
+    // босс тоже «живой»: замах/удар/колдовство видны по модели
+    if (a.kind === 'melee' || a.kind === 'charge' || a.kind === 'breath') {
+      e.attackDur = 0.6; e.attackT = 0.6;
+    } else if (a.kind === 'shoot' || a.kind === 'fan' || a.kind === 'wave' || a.kind === 'meteor') {
+      e.attackDur = 0.8; e.attackT = 0.8;
+    }
     if (a.kind === 'melee') {
       if (this.pos.distanceTo(e.pos) < 3) { this.hp -= a.dmg || 15; this.audio.hurt(); }
     } else if (a.kind === 'shoot') {

@@ -565,92 +565,78 @@ export function buildWeaponViewModel(id: string, stage: number): THREE.Group {
   const g = new THREE.Group();
   const wood = 0x6b4a2a;
   const steel = 0xa8a8b4;
-  const skin = stage >= 3 ? 0xbfa27a : 0xd9a066;
 
-  // рука героя: округлое предплечье в манжете, кулак со «сбитыми» костяшками
-  const hand = new THREE.Group();
-  const forearm = capsule(0.048, 0.24, skin, 0, 0, 0.15);
-  forearm.rotation.x = Math.PI / 2;
-  const cuff = cyl(0.062, 0.055, 0.1, 0x3f4a35, 0, 0, 0.31, 10);
-  cuff.rotation.x = Math.PI / 2;
-  const wrist = capsule(0.05, 0.04, skin, 0, 0, 0.03);
-  wrist.rotation.x = Math.PI / 2;
-  const fist = spherePart(0.063, skin, 0, -0.005, -0.03);
-  fist.scale.set(1.02, 0.94, 1.12);
-  const knuckle = part(0.1, 0.045, 0.05, skin, 0, 0.012, -0.085);
-  const thumb = capsule(0.019, 0.05, skin, 0.045, 0.03, -0.015);
-  thumb.rotation.set(Math.PI / 2.4, 0, 0.5);
-  hand.add(forearm, cuff, wrist, fist, knuckle, thumb);
+  // Оружие держится «само»: руки не рисуем, только наклон и хват.
+  const base = new THREE.Group();
+  g.add(base);
 
   if (id === 'slingshot') {
-    const frame = new THREE.Group();
-    frame.add(part(0.05, 0.26, 0.05, wood, 0, -0.02, -0.1));
-    frame.add(part(0.2, 0.045, 0.045, wood, 0, 0.1, -0.1));
-    frame.add(part(0.045, 0.12, 0.045, wood, -0.09, 0.15, -0.1));
-    frame.add(part(0.045, 0.12, 0.045, wood, 0.09, 0.15, -0.1));
-    frame.add(part(0.16, 0.012, 0.012, 0x2a2a2a, 0, 0.14, -0.05));  // резинка
-    frame.add(spherePart(0.035, 0x777777, 0, 0.14, 0.0));            // камень
-    g.add(frame);
+    base.rotation.set(0.12, -0.18, -0.22);
+    base.position.set(0.02, -0.02, 0.02);
+    base.add(part(0.05, 0.3, 0.05, wood, 0, -0.04, -0.1));          // рукоять
+    base.add(part(0.2, 0.045, 0.045, wood, 0, 0.1, -0.1));          // рогатка
+    base.add(part(0.045, 0.13, 0.045, wood, -0.09, 0.16, -0.1));
+    base.add(part(0.045, 0.13, 0.045, wood, 0.09, 0.16, -0.1));
+    base.add(part(0.16, 0.012, 0.012, 0x2a2a2a, 0, 0.15, -0.05));   // резинка
+    base.add(spherePart(0.035, 0x777777, 0, 0.15, 0.0));            // камень
   } else if (id === 'crossbow') {
-    const bow = new THREE.Group();
-    bow.add(part(0.07, 0.07, 0.62, wood, 0, 0, -0.18));                // ложе
-    bow.add(part(0.02, 0.05, 0.5, 0x6b4a2a, 0, -0.05, -0.22));
-    const limb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.035, 0.05), mat(steel));
-    limb.position.set(0, 0.02, -0.42);
-    limb.rotation.z = 0.08;
+    base.rotation.set(0.04, -0.1, -0.06);
+    base.position.set(0.0, -0.04, 0.04);
+    base.add(part(0.075, 0.075, 0.66, wood, 0, 0, -0.18));          // ложе
+    base.add(part(0.02, 0.05, 0.5, 0x6b4a2a, 0, -0.055, -0.24));
+    const limb = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.035, 0.05), mat(steel));
+    limb.position.set(0, 0.025, -0.44);
+    limb.rotation.z = 0.07;
     const limb2 = limb.clone();
-    limb2.rotation.z = -0.08;
-    bow.add(limb, limb2);
-    bow.add(part(0.26, 0.008, 0.008, 0xd8d8d8, 0, 0.04, -0.56));       // тетива
-    bow.add(part(0.012, 0.012, 0.26, 0x8b5a2b, 0, 0.03, -0.4));        // болт
-    bow.add(part(0.03, 0.06, 0.03, 0x333333, 0, -0.06, -0.02));        // спуск
-    g.add(bow);
+    limb2.rotation.z = -0.07;
+    base.add(limb, limb2);
+    base.add(part(0.28, 0.008, 0.008, 0xd8d8d8, 0, 0.045, -0.58));  // тетива
+    base.add(part(0.012, 0.012, 0.28, 0x8b5a2b, 0, 0.035, -0.42));  // болт
+    base.add(part(0.03, 0.07, 0.03, 0x333333, 0, -0.07, -0.02));    // спуск
   } else if (id === 'staff') {
-    const staff = new THREE.Group();
-    staff.add(cyl(0.028, 0.032, 0.95, wood, 0, 0.12, -0.12, 8));
-    for (let i = 0; i < 4; i++) staff.add(cyl(0.036, 0.036, 0.05, 0x8b6a3a, 0, -0.3 + i * 0.09, -0.12, 8)); // обмотка
+    base.rotation.set(0.16, 0, -0.24);
+    base.position.set(0.0, -0.06, 0.02);
+    base.add(cyl(0.028, 0.032, 0.98, wood, 0, 0.1, -0.12, 8));      // древко
+    for (let i = 0; i < 4; i++) base.add(cyl(0.036, 0.036, 0.05, 0x8b6a3a, 0, -0.3 + i * 0.09, -0.12, 8)); // обмотка
     const gemColor = stage >= 3 ? 0x9400d3 : 0xffe066;
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshStandardMaterial({
       color: gemColor, emissive: gemColor, emissiveIntensity: 1.2, roughness: 0.2,
     }));
-    gem.position.set(0, 0.62, -0.12);
+    gem.position.set(0, 0.63, -0.12);
     const claw = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 5, 10), mat(0x9a9aa4));
-    claw.position.set(0, 0.6, -0.12);
+    claw.position.set(0, 0.61, -0.12);
     claw.rotation.x = Math.PI / 2;
-    staff.add(gem, claw);
+    base.add(gem, claw);
     const light = new THREE.PointLight(gemColor, 0.7, 3);
-    light.position.set(0, 0.62, -0.12);
-    staff.add(light);
-    g.add(staff);
-  } else if (id === 'fists') {
-    // вторая рука — герой бьёт поочерёдно
-    const other = capsule(0.048, 0.24, skin, -0.32, -0.08, 0.15);
-    other.rotation.x = Math.PI / 2;
-    const otherCuff = cyl(0.062, 0.055, 0.1, 0x3f4a35, -0.32, -0.08, 0.31, 10);
-    otherCuff.rotation.x = Math.PI / 2;
-    const otherFist = spherePart(0.062, skin, -0.32, -0.085, -0.03);
-    otherFist.scale.set(1.02, 0.94, 1.12);
-    g.add(other, otherCuff, otherFist);
+    light.position.set(0, 0.63, -0.12);
+    base.add(light);
   } else if (id === 'firebook') {
-    const book = new THREE.Group();
-    book.add(part(0.3, 0.04, 0.24, 0x6b1010, 0, 0.02, -0.16));
-    book.add(part(0.14, 0.02, 0.22, 0xffe9b0, -0.07, 0.05, -0.16));
-    book.add(part(0.14, 0.02, 0.22, 0xf5deb3, 0.07, 0.05, -0.16));
+    base.rotation.set(0.5, -0.18, -0.12);
+    base.position.set(0.0, -0.03, -0.02);
+    base.add(part(0.32, 0.05, 0.26, 0x6b1010, 0, 0.02, -0.16));     // обложка
+    base.add(part(0.15, 0.02, 0.24, 0xffe9b0, -0.075, 0.06, -0.16));
+    base.add(part(0.15, 0.02, 0.24, 0xf5deb3, 0.075, 0.06, -0.16));
+    base.add(part(0.34, 0.012, 0.04, 0xd4af37, 0, 0.03, -0.29));    // застёжка
     const glow = new THREE.PointLight(0xffa500, 0.6, 3);
-    glow.position.set(0, 0.12, -0.16);
-    book.add(glow);
-    g.add(book);
+    glow.position.set(0, 0.14, -0.16);
+    base.add(glow);
   } else if (id === 'acidwand') {
-    const wand = new THREE.Group();
-    wand.add(cyl(0.025, 0.03, 0.55, 0x2e8b57, 0, 0.1, -0.12, 8));
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshStandardMaterial({
+    base.rotation.set(0.16, -0.05, -0.3);
+    base.position.set(0.0, -0.04, 0.02);
+    base.add(cyl(0.025, 0.03, 0.58, 0x2e8b57, 0, 0.12, -0.12, 8));
+    base.add(cyl(0.04, 0.04, 0.06, 0x2a2a2a, 0, 0.38, -0.12, 8));   // навершие
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshStandardMaterial({
       color: 0x7fff00, emissive: 0x7fff00, emissiveIntensity: 1.1, roughness: 0.3,
     }));
-    orb.position.set(0, 0.4, -0.12);
-    wand.add(orb);
-    g.add(wand);
+    orb.position.set(0, 0.45, -0.12);
+    base.add(orb);
+    const glow = new THREE.PointLight(0x7fff00, 0.5, 2.5);
+    glow.position.copy(orb.position);
+    base.add(glow);
   } else if (id === 'icesphere' || id === 'artifact') {
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), new THREE.MeshStandardMaterial({
+    base.rotation.set(0.05, 0, -0.1);
+    base.position.set(0, -0.02, 0.02);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), new THREE.MeshStandardMaterial({
       color: id === 'icesphere' ? 0x9fd8ff : 0xb266ff,
       emissive: id === 'icesphere' ? 0x2a6fa8 : 0x6a1fa8,
       emissiveIntensity: 1.0,
@@ -658,14 +644,20 @@ export function buildWeaponViewModel(id: string, stage: number): THREE.Group {
       transparent: true,
       opacity: 0.9,
     }));
-    orb.position.set(0, 0.05, -0.12);
-    const halo = new THREE.PointLight(id === 'icesphere' ? 0x66ccff : 0xaa66ff, 0.7, 3);
+    orb.position.set(0, 0.02, -0.14);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.012, 6, 16),
+      new THREE.MeshStandardMaterial({ color: 0xcfe8ff, emissive: 0x66ccff, emissiveIntensity: 0.8, roughness: 0.3 }));
     halo.position.copy(orb.position);
-    g.add(orb, halo);
+    halo.rotation.x = Math.PI / 2.6;
+    const light = new THREE.PointLight(id === 'icesphere' ? 0x66ccff : 0xaa66ff, 0.7, 3);
+    light.position.copy(orb.position);
+    base.add(orb, halo, light);
   }
+  // fists: кулаки не рисуем — удар чувствуется по камере и врагу
 
-  g.add(hand);
-  g.position.set(0.35, -0.3, -0.6);
+  // масштаб и место под правой рукой: оружие должно целиком влезать в кадр
+  g.scale.setScalar(0.85);
+  g.position.set(0.42, -0.34, -0.62);
   return g;
 }
 
