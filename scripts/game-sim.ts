@@ -113,6 +113,78 @@ async function setupDom() {
   });
   assert(visible > 20, `мешей в поле зрения: ${visible}`);
 
+  // 6. страницы и пикапы подбираются (раньше лежали ниже досягаемости камеры)
+  game.loadLevel(1);
+  const pickPage = game.pickups.find((p: any) => p.kind === 'page');
+  assert(!!pickPage, 'страница уровня 1 создана');
+  if (pickPage) {
+    const pp = pickPage.mesh.position.clone();
+    game.pos.set(pp.x, 1.85, pp.z + 0.9);
+    game.updatePickups();
+    assert(game.stats.pages[0] === true, 'страница подбирается, когда игрок подошёл');
+  }
+  // дропы с боссов (y = 0.5) тоже должны браться
+  game.loadLevel(2);
+  game.pickups.push(game.pickups.length ? game.pickups[0] : null);
+  game.pickups.pop();
+  const drop = { mesh: new THREE.Group(), kind: 'health', data: {}, taken: false } as any;
+  drop.mesh.position.set(0, 0.5, 0);
+  game.scene.add(drop.mesh);
+  game.pickups.push(drop);
+  game.hp = 10;
+  game.pos.set(0, 1.85, 0.4);
+  game.updatePickups();
+  assert(game.hp > 10, 'аптечка с высоты 0.5 м подбирается');
+
+  // 7. враги не застревают в стенах и обходят препятствия
+  for (const lvl of [1, 5, 8]) {
+    game.loadLevel(lvl);
+    game.pos.set(0, 1.85, 8);
+    const groundEnemies = game.enemies.filter((e: any) => !e.def.flying);
+    const blockedBefore = groundEnemies.filter((e: any) => game.enemyBlocked(e.pos)).length;
+    const probe: any = game.enemies.find((e: any) => !e.isBoss && e.state !== 'dead');
+    const startPos = probe ? probe.pos.clone() : null;
+    for (let i = 0; i < 400; i++) {
+      game.updatePlayer(0.016);
+      game.updateEnemies(0.016);
+    }
+    const blockedAfter = groundEnemies.filter((e: any) => game.enemyBlocked(e.pos)).length;
+    const moved = probe && startPos ? probe.pos.distanceTo(startPos) : 0;
+    assert(blockedAfter === 0, `уровень ${lvl}: врагов в стенах ${blockedBefore} → ${blockedAfter}`);
+    assert(!probe || moved > 0.5, `уровень ${lvl}: враг двигается (${moved.toFixed(2)} м за 6.4 с)`);
+  }
+
+  // 7b. страницы на уровнях не замурованы в стены
+  for (let id = 1; id <= 8; id++) {
+    game.loadLevel(id);
+    const pages = game.pickups.filter((p: any) => p.kind === 'page');
+    if (!pages.length) { ok(`уровень ${id}: страница выдаётся отдельно (алтарь/босс)`); continue; }
+    const pos = pages[0].mesh.position;
+    const inWall = game.levelDef.boxes.some((b: any) => {
+      const top = b.pos[1] + b.size[1] / 2;
+      return top > pos.y + 0.2 && Math.abs(pos.x - b.pos[0]) < b.size[0] / 2 && Math.abs(pos.z - b.pos[2]) < b.size[2] / 2;
+    });
+    assert(!inWall, `уровень ${id}: страница не в стене (${pos.x}, ${pos.z})`);
+  }
+
+  // 8. процедурные текстуры действительно есть
+  const { getSurface, surfaceForTheme } = await import('../src/assets/procedural/textures');
+  const stone = getSurface('stone', 2);
+  const img: any = stone.map.image;
+  assert(!!img && img.width > 0 && img.data.length === img.width * img.height * 4, `текстура камня ${img?.width}×${img?.height}`);
+  assert(!!stone.normalMap && !!stone.roughnessMap, 'у поверхности есть карты нормалей и шероховатости');
+  const theme = surfaceForTheme('forest');
+  assert(theme.floor === 'grass' && theme.wall === 'rock', 'тема уровня даёт свои поверхности');
+  let textured = 0;
+  let meshes = 0;
+  game.scene.traverse((o: any) => {
+    if (!o.isMesh) return;
+    meshes++;
+    const m = o.material as any;
+    if (m && (m.map || (Array.isArray(m) && m.some((x: any) => x.map)))) textured++;
+  });
+  assert(textured / meshes > 0.6, `мешей с текстурами: ${textured}/${meshes}`);
+
   game.destroy();
   console.log(fails === 0 ? '\nOK: игровой прогон пройден' : `\nОШИБОК: ${fails}`);
   process.exit(fails === 0 ? 0 : 1);

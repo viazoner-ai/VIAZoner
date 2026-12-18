@@ -1,9 +1,14 @@
 // Процедурные low-poly модели (без внешних ассетов)
 import * as THREE from 'three';
+import { grainMaterial } from './textures';
 
 function mat(color: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.05, ...opts });
+  // процедурное зерно + нормали: убирают «пластиковую» гладкость всех моделей
+  return grainMaterial(color, { roughness: 0.85, metalness: 0.05, ...opts });
 }
+
+/** Материал с крупной фактурой (дерево, камень, металл, кость) для корпусов и реквизита. */
+export { grainMaterial, surfaceMaterial } from './textures';
 
 function box(w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
@@ -288,8 +293,15 @@ export function buildTotemMesh(): THREE.Group {
 export function buildPickupMesh(kind: string): THREE.Group {
   const g = new THREE.Group();
   if (kind === 'page') {
-    g.add(box(0.4, 0.05, 0.55, 0xf5deb3, 0, 0.6, 0));
-    g.add(box(0.38, 0.06, 0.53, 0x8b0000, 0, 0.58, 0));
+    const sheet = mat(0xf5deb3, { emissive: 0xffe9a8, emissiveIntensity: 0.7, roughness: 0.7 });
+    const cover = mat(0x8b0000, { roughness: 0.6 });
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.04, 0.95), sheet);
+    paper.position.y = 1.1;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 0.99), cover);
+    back.position.y = 1.07;
+    const glow = new THREE.PointLight(0xffd27f, 1.1, 7);
+    glow.position.y = 1.2;
+    g.add(paper, back, glow);
   } else if (kind === 'potion') {
     g.add(cyl(0.12, 0.15, 0.3, 0x00ff00, 0, 0.5, 0));
     g.add(cyl(0.05, 0.05, 0.15, 0xcccccc, 0, 0.72, 0));
